@@ -11,7 +11,7 @@
 ## The problem
 
 Real business rules are conditional, cross-field, and context-dependent.
-They don't fit annotations — they end up as untestable, unreusable if/else chains:
+They don't fit annotations, so they end up as if/else chains that cannot be tested or reused:
 
 ```java
 if ("SELF_EMPLOYED".equals(app.employmentType()) && app.annualIncome() < 40_000) {
@@ -22,14 +22,15 @@ if (app.requestedAmount() > 100_000 && !app.isExistingCustomer() && app.creditSc
 }
 ```
 
-You can not test these rules individually. You can not reuse them elsewhere.
-Adding a new rule means finding the right place and hoping ordering still holds.
+You cannot test these rules individually. You cannot reuse them elsewhere.
+Adding a new rule means finding the right place and hoping the ordering still holds.
 
 ## The solution
 
-Making validation rules first-class objects, and composing them with a fluent API:
+Vluent makes every validation rule an object and composes the rules with a fluent API:
+
 ```java
-return Vluent.create()
+return Vluent.createValidation()
     .on(app.name(), NAME_PRESENT)
     .on(app.age(), LEGAL_AGE)
     .when(isSelfEmployed)
@@ -39,25 +40,24 @@ return Vluent.create()
     .validate();
 ```
 
-Reads like a policy document. Every rule is a named object.
-Every condition composes with `.and()`, `.or()`, `.not()`.
-Every validator tests in one line — no full object construction, no ordering concerns.
+- Every rule is a named `Validator<T>` that can be tested on its own with a single value.
+- Every condition is a `Precondition` that composes with `and()`, `or()` and `not()`.
+- All rules in the chain are executed and all error messages are collected in one `ValidationResult`.
 
-Can be applied to the bean or field using annotations, or used standalone in any service layer. See here for [here](#how-to-apply-validators-to-a-bean).
-Also can be used with Spring Boot, either through Bean Validation (JSR 303) via the `@ValidateBeanWith` annotation or as a native Spring validator via `VluentSpringValidator`. See [here](#spring-boot) for more details.
+Vluent can be used in three ways:
 
-
+- standalone, with the fluent API, in any layer of the application (see [Quick start](#quick-start));
+- with field annotations, using `@ValidateWith` and `Vluent.scan(...)` (see [Annotating fields](#annotating-fields-with-validatewith));
+- with Spring Boot, either through Bean Validation (JSR 303) with `@ValidateBeanWith` or as a
+  Spring validator with `VluentSpringValidator` (see [Spring Boot](#spring-boot)).
 
 ---
-
-
 
 ## Installation
 
 **Maven:**
 
 ```xml
-
 <dependency>
   <groupId>io.github.drndivoje</groupId>
   <artifactId>vluent</artifactId>
@@ -71,19 +71,25 @@ Also can be used with Spring Boot, either through Bean Validation (JSR 303) via 
 implementation 'io.github.drndivoje:vluent:0.0.5'
 ```
 
-Zero transitive dependencies. Bean Validation (Jakarta) and Spring support are optional —
-only add Hibernate Validator if you need `@ValidateBeanWith` integration, and Spring
-(`spring-context`) if you use `VluentSpringValidator`. Spring Boot applications already have both.
+> **Note:** this README describes the current development version (`0.0.6-SNAPSHOT`).
+> In `0.0.5` the fluent chain is started with `Vluent.create()`; since `0.0.6-SNAPSHOT` it is
+> started with `Vluent.createValidation()`.
+
+Vluent requires Java 21 and has no transitive dependencies. Jakarta Bean Validation and Spring
+are optional:
+
+- add a Bean Validation provider (e.g. Hibernate Validator) only if you use `@ValidateBeanWith`;
+- add `spring-context` only if you use `VluentSpringValidator`.
+
+Spring Boot applications with `spring-boot-starter-validation` already have both.
 
 ---
 
 ## Quick start
 
-Validators can be defined as lambdas or classes, and reused across multiple validation flows.
+### 1. Define validators
 
-### 1. How to define validators:
-
-Define validators as named constants using Lambdas
+A validator implements `Validator<T>`. It can be a lambda, for example a named constant:
 
 ```java
 static final Validator<Integer> LEGAL_AGE =
@@ -97,7 +103,7 @@ static final Validator<Double> MINIMUM_INCOME =
         : ValidationResult.createError("Income below minimum threshold");
 ```
 
-Or like a separate class:
+or a class:
 
 ```java
 public class LegalAgeValidator implements Validator<Integer> {
@@ -111,100 +117,128 @@ public class LegalAgeValidator implements Validator<Integer> {
 }
 ```
 
-### 2. Preconditions can be defined as lambdas
+A validator can be tested on its own:
+
+```java
+assertThat(LEGAL_AGE.validate(17).isSuccess()).isFalse();
+```
+
+### 2. Define preconditions
+
+A precondition is a lambda that returns `boolean`. Preconditions are combined with `and()`,
+`or()` and `not()`:
 
 ```java
 Precondition isSelfEmployed = () -> "SELF_EMPLOYED".equals(user.employmentType());
-Precondition isNewCustomer = () -> !user.isExistingCustomer();
+Precondition isExistingCustomer = () -> user.isExistingCustomer();
+
+Precondition isNewSelfEmployed = isSelfEmployed.and(isExistingCustomer.not());
 ```
 
-**3.How to chain preconditions:**
-
-Preconditions can be combined and validated
+### 3. Build and run the validation chain
 
 ```java
-ValidationResult result = Vluent.create()
-    .on(user.getName(), NAME_PRESENT)
-    .on(user.getIncome(), MINIMUM_INCOME)
-    .when(isSelfEmployed.and(isNewCustomer))
-    .then(user.getIncome(), SELF_EMPLOYED_INCOME)
+ValidationResult result = Vluent.createValidation()
+    .on(user.name(), NAME_PRESENT)
+    .on(user.income(), MINIMUM_INCOME)
+    .when(isSelfEmployed.and(isExistingCustomer.not()))
+    .then(user.income(), SELF_EMPLOYED_INCOME)
+    .validate();
+
+if (!result.isSuccess()) {
+  List<String> errors = result.getErrors();
+}
+```
+
+`NAME_PRESENT` is a `Validator<String>`; `MINIMUM_INCOME` and `SELF_EMPLOYED_INCOME` are
+`Validator<Double>` instances defined as in step 1.
+
+### Validating collections
+
+```java
+ValidationResult result = Vluent.createValidation()
+    .applyValidatorToEach(order.items(), ITEM_IN_STOCK)
+    .when(isInternational)
+    .thenForEach(order.items(), ITEM_EXPORTABLE)
     .validate();
 ```
 
-where `SELF_EMPLOYED_INCOME`, `MINIMUM_INCOME`, and other validators are `Validator<Double>`
-instances defined elsewhere.
+### Validating a value that is read later
 
-### How to apply validators to a bean
-
-
-If we have a validator class like this:
-```java
-public class LegalAgeValidator implements Validator<Integer> {
-
-  @Override
-  public ValidationResult validate(Integer age) {
-    return age >= 18
-        ? ValidationResult.SUCCESS
-        : ValidationResult.createError("Must be at least 18");
-  }
-}
-```
-
-to Apply it to a bean, we can use the `@ValidateWith` annotation on the field:
+Use the `Supplier` variant of `on(...)` when the value must be read at the time `validate()`
+is called:
 
 ```java
-class User {
-  @ValidateWith(LegalAgeValidator.class)
-  private Integer age;
-} 
+ChainedValidator chain = Vluent.createValidation()
+    .on(() -> account.balance(), NON_NEGATIVE);
+
+ValidationResult result = chain.validate(); // account.balance() is called here
 ```
 
-You can also use `@ValidateBeanWith` on bean components if you want to be compatible with Bean
-Validation API (JSR 303).
-If you are using Hibernate Validator, it will work with other annotations from Hibernate Validator
-as well.
-
-
-import jakarta.validation.constraints.NotEmpty;
+### Converting the result
 
 ```java
-@ValidateBeanWith(UserValidator.class)
-class User {
-
-  @NotNull private String name;
-  @NotEmpty private double income;
-  private String employmentType;
-  private boolean existingCustomer;
-}
+boolean valid = Vluent.createValidation()
+    .on(user.age(), LEGAL_AGE)
+    .validateAndConvert(ValidationResult::isSuccess);
 ```
 
-In this case the @ValidateBeanWith annotation will work with @NotNull and @NotEmpty annotations as
-well, and you can use them together to validate the bean.
+---
 
+## Annotating fields with `@ValidateWith`
+
+`@ValidateWith` assigns one or more validator classes to a field (or a record component):
+
+```java
+public record User(
+    String name,
+    @ValidateWith(LegalAgeValidator.class) Integer age,
+    @ValidateWith({IncomePresentValidator.class, MinimumIncomeValidator.class}) Double income) {}
+```
+
+`Vluent.scan(object)` creates a validation chain from these annotations. The returned
+`ChainedValidator` can be extended with further steps before it is validated:
+
+```java
+ValidationResult result = Vluent.scan(user)
+    .when(isSelfEmployed)
+    .then(user.income(), SELF_EMPLOYED_INCOME)
+    .validate();
+```
+
+Rules for `@ValidateWith`:
+
+- Each validator class must have a public no-arg constructor. A new instance is created on every
+  call to `scan(...)`. If there is no such constructor, `scan(...)` throws `IllegalStateException`.
+- Only the fields declared in the object's own class are scanned. Fields inherited from
+  superclasses are not scanned.
+- The field values are read reflectively. When the application uses the Java module system, the
+  package of the validated class must be opened to the module `io.github.drndivoje.vluent`.
+
+---
 
 ## Spring Boot
 
 Vluent integrates with Spring's `@Valid` in two ways. Both use the same Vluent `Validator<T>`,
-so a rule written once works in Spring and standalone — no duplication, no separate
-web-layer classes.
+so a rule written once works in Spring and standalone.
 
-|                                     | JSR-303: `@ValidateBeanWith`                | Spring: `VluentSpringValidator`              |
+|                                     | JSR 303: `@ValidateBeanWith`                | Spring: `VluentSpringValidator`              |
 |-------------------------------------|---------------------------------------------|----------------------------------------------|
-| How it is wired                     | Annotation on the bean                      | Registered in an `@InitBinder` method        |
+| How it is wired                     | Annotation on the class                     | Registered in an `@InitBinder` method        |
 | Works without Spring                | ✅ (any Bean Validation provider)            | ❌                                            |
-| Validator can be a Spring bean      | ❌ (created via no-arg constructor)          | ✅ (you create or inject it)                  |
+| Validator can be a Spring bean      | ❌ (created via public no-arg constructor)   | ✅ (you create or inject it)                  |
 | Error code of the reported error    | `ValidateBeanWith`                          | `Vluent`, or a custom code                   |
-| Error arguments                     | Annotation attributes                       | None                                         |
+| Reported message                    | Each Vluent error message                   | Each Vluent error message                    |
 
-In both cases a failure raises `MethodArgumentNotValidException` (HTTP 400), together with the
-errors of standard annotations such as `@NotBlank`, and the message returned by the Vluent
-validator becomes the error's default message.
-
-> All classes used below are in the `io.github.drndivoje.vluent.api` package (since `0.0.5`).
+In both cases a failure of a `@Valid @RequestBody` argument raises
+`MethodArgumentNotValidException` (HTTP 400), together with the errors of standard annotations
+such as `@NotBlank`. Each error message returned by the Vluent validator becomes one error.
 
 ### Option 1: Bean Validation (JSR 303) with `@ValidateBeanWith`
 
-Annotate the bean with the Vluent validator(s) and use `@Valid` as usual:
+`@ValidateBeanWith` is a Bean Validation constraint that can be placed on a class or record. Its
+`value` lists the Vluent validators that validate the whole object. Standard constraints such as
+`@NotBlank` on the fields are validated as well.
 
 ```java
 @ValidateBeanWith(AddressValidator.class)
@@ -221,7 +255,7 @@ public ResponseEntity<Address> addAddress(
 }
 ```
 
-The validator class needs a public no-arg constructor. It can use the full fluent API:
+The validator class must have a public no-arg constructor. It can use the full fluent API:
 
 ```java
 public class AddressValidator implements Validator<Address> {
@@ -230,7 +264,7 @@ public class AddressValidator implements Validator<Address> {
   public ValidationResult validate(Address address) {
     Precondition isGermany = () -> "DE".equals(address.country());
 
-    return Vluent.create()
+    return Vluent.createValidation()
         .on(address.zipCode(), ZIP_CODE_PRESENT)
         .when(isGermany)
         .then(address.zipCode(), GERMAN_ZIP_CODE)
@@ -239,11 +273,23 @@ public class AddressValidator implements Validator<Address> {
 }
 ```
 
+The same annotation works outside Spring with any Bean Validation provider, e.g.
+`jakarta.validation.Validator.validate(address)` with Hibernate Validator.
+
+Details:
+
+- All listed validators are executed. Every error message of every failed validator is reported
+  as a separate constraint violation; the annotation's default `message` (`"Validation failed"`)
+  is not used.
+- The error messages are passed to the Bean Validation provider as message templates, so
+  characters such as `{`, `}` and `$` are interpreted by its message interpolator.
+- `groups` and `payload` are the standard Bean Validation attributes.
+
 ### Option 2: Spring validator with `VluentSpringValidator`
 
-`VluentSpringValidator` adapts a Vluent `Validator<T>` to Spring's
+`VluentSpringValidator<T>` adapts a Vluent `Validator<T>` to Spring's
 `org.springframework.validation.Validator`. Register it for the request body in an
-`@InitBinder` method. The bean itself needs no Vluent annotation:
+`@InitBinder` method. The class itself needs no Vluent annotation:
 
 ```java
 public record User(@NotBlank String name, LocalDate birthDate, double salary) {}
@@ -263,17 +309,6 @@ public class UserController {
   }
 }
 ```
-
-`addValidators` keeps Spring's default Bean Validation, so `@NotBlank` and the Vluent validator
-both run. Failures are reported as an object error with the error code `Vluent`. Pass your own
-code to use it as a key in `messages.properties`:
-
-```java
-new VluentSpringValidator<>(User.class, new UserValidator(), "user.invalid");
-```
-
-Because you create the adapter yourself, the Vluent validator can be a Spring bean with injected
-dependencies (e.g. a repository to check that an email is unique).
 
 ### Example application
 

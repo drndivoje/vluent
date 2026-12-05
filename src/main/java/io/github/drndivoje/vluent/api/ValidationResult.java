@@ -1,32 +1,27 @@
 package io.github.drndivoje.vluent.api;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * The result of validation returned by {@link Validator}. It contains the invalidation messages if
- * the case of failed validation.
+ * The result of validation returned by {@link Validator}. It contains the error messages in the
+ * case of failed validation.
+ *
+ * <p>Instances are immutable. The list returned by {@link #getErrors()} cannot be modified.
  */
 public final class ValidationResult {
 
-  private String errorMessage;
-
   private final List<String> errors;
 
-  private ValidationResult() {
-    this.errors = new ArrayList<>();
-  }
-
   private ValidationResult(List<String> errors) {
-    this.errors = errors;
+    // defensive, unmodifiable copy; null elements are allowed because an exception thrown by a
+    // validator is reported with its message, which can be null
+    this.errors = Collections.unmodifiableList(new ArrayList<>(errors));
   }
 
   /** The successful validation result */
-  public static final ValidationResult SUCCESS = new ValidationResult();
-
-  private void add(String message) {
-    this.errors.add(message);
-  }
+  public static final ValidationResult SUCCESS = new ValidationResult(List.of());
 
   /**
    * It creates invalid validation result with concrete message
@@ -35,13 +30,12 @@ public final class ValidationResult {
    * @return non-successful/failed {@link ValidationResult} instance with {@param message}
    */
   public static ValidationResult createError(String message) {
-    ValidationResult validationResult = new ValidationResult();
-    validationResult.add(message);
-    return validationResult;
+    return new ValidationResult(Collections.singletonList(message));
   }
 
   /**
-   * It creates invalid validation result with a list of error messages
+   * It creates invalid validation result with a list of error messages. The list is copied, so
+   * later changes to it do not affect the created result.
    *
    * @param errors the list of error messages to add to the invalidation messages
    * @return non-successful/failed {@link ValidationResult} instance with the provided error
@@ -63,7 +57,7 @@ public final class ValidationResult {
   /**
    * It returns all errors in the validation result.
    *
-   * @return the list of error messages, empty list if there is no error
+   * @return the unmodifiable list of error messages, empty list if there is no error
    */
   public List<String> getErrors() {
     return errors;

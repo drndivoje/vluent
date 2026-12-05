@@ -46,44 +46,10 @@ public final class Vluent {
       List<Validator<T>> validators = AnnotationResolution.resolveValidateWithAnnotation(field);
       if (!validators.isEmpty()) {
         T fieldValue = getFieldValue(field, toValidate);
-        chainedValidator.addValidatorsToValue(fieldValue, validators);
+        chainedValidator.applyValidators(fieldValue, validators);
       }
     }
     return chainedValidator;
-  }
-
-  /**
-   * Apply the validator to each value in the collection. This method does not execute validation.
-   * It adds the validator to internal validation chain.
-   *
-   * @param values the collection of values to validate
-   * @param validator an instance of {@link Validator}
-   * @param <T> the type of the value to validate
-   * @return the instance of {@link Vluent} with updated validation chain.
-   */
-  public <T> Vluent forEach(Collection<T> values, Validator<T> validator) {
-    for (T value : values) {
-      chain.add(value, validator);
-    }
-    return this;
-  }
-
-  /**
-   * It validates the chain and returns the result
-   *
-   * @return the result of validation
-   */
-  public ValidationResult validate() {
-    List<String> errors =
-        chain.stream()
-            .map(Step::execute)
-            .filter(validationResult -> !validationResult.isSuccess())
-            .flatMap(validationResult -> validationResult.getErrors().stream())
-            .toList();
-    if (errors.isEmpty()) {
-      return ValidationResult.SUCCESS;
-    }
-    return ValidationResult.createError(errors);
   }
 
   /** The class to define precondition for validation */
@@ -119,7 +85,7 @@ public final class Vluent {
      * @param values the collection of values to validate
      * @param validator instance of {@link Validator}
      * @param <T> type of the entity to validate
-     * @return instance of {@link Vluent} with updated validation chain.
+     * @return instance of {@link ChainedValidator} with updated validation chain.
      */
     public <T> ChainedValidator thenForEach(Collection<T> values, Validator<T> validator) {
       if (precondition.get()) {
@@ -148,7 +114,7 @@ public final class Vluent {
      * @param validators the list of validators to apply
      * @param <T> the type of the value to validate
      */
-    public <T> void addValidatorsToValue(T fieldValue, List<Validator<T>> validators) {
+    public <T> void applyValidators(T fieldValue, List<Validator<T>> validators) {
       for (Validator<T> validator : validators) {
         this.addValidator(fieldValue, validator);
       }
