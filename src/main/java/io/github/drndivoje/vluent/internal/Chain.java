@@ -1,45 +1,45 @@
 package io.github.drndivoje.vluent.internal;
 
+import io.github.drndivoje.vluent.api.ValidationError;
+import io.github.drndivoje.vluent.api.ValidationResult;
 import io.github.drndivoje.vluent.api.Validator;
-import io.github.drndivoje.vluent.api.Vluent;
-import java.util.Iterator;
-import java.util.LinkedList;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 
-/**
- * It holds all validation steps (as {@link Step}) configured calling API callis via {@link Vluent}
- * class.
- */
-public class Chain implements Iterable<Step<?>> {
+/** It holds all validation steps (as {@link Step}) of one validation chain. */
+public class Chain {
 
-  private final LinkedList<Step<?>> chain;
+  private final List<Step<?>> steps = new ArrayList<>();
 
-  public Chain() {
-    this.chain = new LinkedList<>();
+  public <T> void add(String path, T value, Validator<T> validator) {
+    steps.add(new Step<>(path, validator, () -> value));
   }
 
-  public <T> void add(T value, Validator<T> validator) {
-    chain.add(new Step<>(validator, () -> value));
+  public <T> void add(String path, Supplier<T> valueSupplier, Validator<T> validator) {
+    steps.add(new Step<>(path, validator, valueSupplier));
   }
 
-  public <T> void addAll(T value, List<Validator<T>> validators) {
-    for (Validator<T> validator : validators) {
-      this.add(value, validator);
+  /**
+   * Adds one step per element. Elements of a {@link List} with a non-empty path get the path {@code
+   * path[index]}; elements of other collections get the path of the collection, because their
+   * iteration order has no meaning.
+   */
+  public <T> void addEach(String path, Collection<T> values, Validator<T> validator) {
+    boolean indexed = values instanceof List && path != null && !path.isEmpty();
+    int index = 0;
+    for (T value : values) {
+      add(indexed ? path + "[" + index + "]" : path, value, validator);
+      index++;
     }
   }
 
-  public Stream<Step<?>> stream() {
-    return chain.stream();
-  }
-
-  @Override
-  public Iterator<Step<?>> iterator() {
-    return chain.iterator();
-  }
-
-  public <T> void add(Supplier<T> valueSupplier, Validator<T> validator) {
-    chain.add(new Step<>(validator, valueSupplier));
+  public ValidationResult validate() {
+    List<ValidationError> errors = new ArrayList<>();
+    for (Step<?> step : steps) {
+      errors.addAll(step.execute().getErrors());
+    }
+    return ValidationResult.of(errors);
   }
 }

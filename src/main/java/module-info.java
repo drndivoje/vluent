@@ -16,6 +16,7 @@
 module io.github.drndivoje.vluent {
   requires static jakarta.validation;
   requires static spring.context;
+  requires static spring.beans;
 
   exports io.github.drndivoje.vluent.api;
 

@@ -12,9 +12,9 @@ public class OlderThen18Validator implements Validator<LocalDate> {
     LocalDate now = LocalDate.now();
     long between = ChronoUnit.YEARS.between(value, now);
     if (between >= 18) {
-      return ValidationResult.SUCCESS;
+      return ValidationResult.valid();
     } else {
-      return ValidationResult.createError("to young");
+      return ValidationResult.invalid("too young");
     }
   }
 }

@@ -15,19 +15,17 @@ public interface Validator<T> {
   ValidationResult validate(T value);
 
   /**
-   * It inverts the validation result. If the validation is successful it returns failed validation
-   * result with no messages. If the validation is failed it returns successful validation result.
+   * It inverts the validation result. If this validator returns a valid result, the inverted
+   * validator returns an invalid result with the code {@link ValidationError#DEFAULT_CODE} and the
+   * message {@code "Inverted validation failed for value: <value>"}. If this validator returns an
+   * invalid result, the inverted validator returns a valid result.
    *
-   * @return the inverted validation result
+   * @return the inverted validator
    */
   default Validator<T> invert() {
-    return value -> {
-      ValidationResult result = validate(value);
-      if (result.isSuccess()) {
-        return ValidationResult.createError("Inverted validation failed for value: " + value);
-      } else {
-        return ValidationResult.SUCCESS;
-      }
-    };
+    return value ->
+        validate(value).isValid()
+            ? ValidationResult.invalid("Inverted validation failed for value: " + value)
+            : ValidationResult.valid();
   }
 }

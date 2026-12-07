@@ -2,7 +2,6 @@ package io.github.drndivoje.vluent.api;
 
 import io.github.drndivoje.vluent.internal.AnnotationResolution;
 import io.github.drndivoje.vluent.internal.Chain;
-import io.github.drndivoje.vluent.internal.Step;
 import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
@@ -10,207 +9,252 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The Entry point for creating validation chain. Adding validation steps does not invoke
- * validation. The validation is invoked calling method validate and validateAndConvert
+ * The entry point for creating a validation chain. Adding validation steps does not run the
+ * validation. The validation is run by {@link ChainedValidator#validate()} and {@link
+ * ChainedValidator#validateAndConvert(Function)}.
+ *
+ * <p>Each step can be given a property path, e.g. {@code on("birthDate", user.birthDate(),
+ * LEGAL_AGE)}. The errors of the step are reported under this path. Paths of nested validators are
+ * combined, e.g. {@code zipCode} reported by an address validator applied on {@code address}
+ * becomes {@code address.zipCode}.
  */
 public final class Vluent {
 
-  private final Chain chain;
-
-  private Vluent() {
-    this.chain = new Chain();
-  }
+  private Vluent() {}
 
   /**
-   * Create a new instance of {@link ChainedValidator}
+   * Creates an empty validation chain.
    *
-   * @return the instance of {@link ChainedValidator}
+   * @return the new validation chain
    */
   public static ChainedValidator createValidation() {
     return new ChainedValidator();
   }
 
   /**
-   * Apply all validators defined inside the entity to validate using annotation {@link
-   * ValidateWith}. This method does not execute validation. It adds the validator to internal
-   * validation chain.
+   * Creates a validation chain with the validators declared by {@link ValidateWith} on the fields
+   * of the object's class. The errors are reported under the field names. This method does not run
+   * the validation.
    *
-   * @param toValidate entity to validate
-   * @param <T> type of the entity to validate
-   * @return the instance of {@link ChainedValidator} with updated validation chain.
+   * @param toValidate the object to validate
+   * @param <T> the type of the object
+   * @return the validation chain
    */
   public static <T> ChainedValidator scan(T toValidate) {
     ChainedValidator chainedValidator = new ChainedValidator();
-    Field[] declaredFields = toValidate.getClass().getDeclaredFields();
-    for (Field field : declaredFields) {
-      List<Validator<T>> validators = AnnotationResolution.resolveValidateWithAnnotation(field);
+    for (Field field : toValidate.getClass().getDeclaredFields()) {
+      List<Validator<Object>> validators =
+          AnnotationResolution.resolveValidateWithAnnotation(field);
       if (!validators.isEmpty()) {
-        T fieldValue = getFieldValue(field, toValidate);
-        chainedValidator.applyValidators(fieldValue, validators);
+        Object fieldValue = getFieldValue(field, toValidate);
+        for (Validator<Object> validator : validators) {
+          chainedValidator.on(field.getName(), fieldValue, validator);
+        }
       }
     }
     return chainedValidator;
   }
 
-  /** The class to define precondition for validation */
+  /** The conditional part of a chain, created by {@link ChainedValidator#when(Precondition)}. */
   public static final class PreconditionValidation {
 
     private final Precondition precondition;
-    private final ChainedValidator sourceValidator;
+    private final ChainedValidator chain;
 
-    private PreconditionValidation(Precondition precondition, ChainedValidator sourceValidator) {
+    private PreconditionValidation(Precondition precondition, ChainedValidator chain) {
       this.precondition = precondition;
-      this.sourceValidator = sourceValidator;
+      this.chain = chain;
     }
 
     /**
-     * Apply a validator to entity of type T if precondition is satisfied. This method does not
-     * execute validation. It adds the validator to internal validation chain.
+     * If the precondition is true, adds a step that validates the value.
      *
-     * @param toValidate entity to validate
-     * @param validator an instance of {@link Validator}
-     * @param <T> type of the entity to validate
-     * @return instance of {@link ChainedValidator} with updated validation chain.
+     * @param value the value to validate
+     * @param validator the validator
+     * @param <T> the type of the value
+     * @return the validation chain
      */
-    public <T> ChainedValidator then(T toValidate, Validator<T> validator) {
-      if (precondition.get()) {
-        sourceValidator.on(toValidate, validator);
-      }
-      return sourceValidator;
+    public <T> ChainedValidator then(T value, Validator<T> validator) {
+      return then("", value, validator);
     }
 
     /**
-     * Apply validator to each value in the collection if precondition is satisfied.
+     * If the precondition is true, adds a step that validates the value and reports its errors
+     * under the given path.
      *
-     * @param values the collection of values to validate
-     * @param validator instance of {@link Validator}
-     * @param <T> type of the entity to validate
-     * @return instance of {@link ChainedValidator} with updated validation chain.
+     * @param path the property path of the value
+     * @param value the value to validate
+     * @param validator the validator
+     * @param <T> the type of the value
+     * @return the validation chain
      */
-    public <T> ChainedValidator thenForEach(Collection<T> values, Validator<T> validator) {
+    public <T> ChainedValidator then(String path, T value, Validator<T> validator) {
       if (precondition.get()) {
-        sourceValidator.applyValidatorToEach(values, validator);
+        chain.on(path, value, validator);
       }
-      return sourceValidator;
+      return chain;
+    }
+
+    /**
+     * If the precondition is true, adds one step per element of the collection.
+     *
+     * @param values the values to validate
+     * @param validator the validator
+     * @param <T> the type of the values
+     * @return the validation chain
+     */
+    public <T> ChainedValidator thenEach(Collection<T> values, Validator<T> validator) {
+      return thenEach("", values, validator);
+    }
+
+    /**
+     * If the precondition is true, adds one step per element of the collection. See {@link
+     * ChainedValidator#onEach(String, Collection, Validator)} for the reported paths.
+     *
+     * @param path the property path of the collection
+     * @param values the values to validate
+     * @param validator the validator
+     * @param <T> the type of the values
+     * @return the validation chain
+     */
+    public <T> ChainedValidator thenEach(
+        String path, Collection<T> values, Validator<T> validator) {
+      if (precondition.get()) {
+        chain.onEach(path, values, validator);
+      }
+      return chain;
     }
   }
 
-  /** A class to build a chain of validators and execute them. */
-  public static class ChainedValidator {
-    private final Chain chain;
+  /** A chain of validation steps. */
+  public static final class ChainedValidator {
 
-    private ChainedValidator() {
-      this.chain = new Chain();
-    }
+    private final Chain chain = new Chain();
 
-    private <T> void addValidator(T value, Validator<T> validator) {
-      chain.add(value, validator);
-    }
+    private ChainedValidator() {}
 
     /**
-     * Add multiple validators to a single field value.
+     * Adds a step that validates the value. Its errors refer to the validated object itself, unless
+     * the validator sets a path with {@link ValidationResult#at(String)}.
      *
-     * @param fieldValue the value to validate
-     * @param validators the list of validators to apply
-     * @param <T> the type of the value to validate
+     * @param value the value to validate
+     * @param validator the validator
+     * @param <T> the type of the value
+     * @return this chain
      */
-    public <T> void applyValidators(T fieldValue, List<Validator<T>> validators) {
-      for (Validator<T> validator : validators) {
-        this.addValidator(fieldValue, validator);
-      }
+    public <T> ChainedValidator on(T value, Validator<T> validator) {
+      return on("", value, validator);
     }
 
     /**
-     * Apply the precondition to the validation chain. If the precondition is met, the validation is
-     * executed.
+     * Adds a step that validates the value and reports its errors under the given path.
+     *
+     * @param path the property path of the value, e.g. {@code birthDate}
+     * @param value the value to validate
+     * @param validator the validator
+     * @param <T> the type of the value
+     * @return this chain
+     */
+    public <T> ChainedValidator on(String path, T value, Validator<T> validator) {
+      chain.add(path, value, validator);
+      return this;
+    }
+
+    /**
+     * Adds a step that validates the value returned by the supplier. The supplier is called when
+     * the chain is validated.
+     *
+     * @param valueSupplier the supplier of the value
+     * @param validator the validator
+     * @param <T> the type of the value
+     * @return this chain
+     */
+    public <T> ChainedValidator onLazy(Supplier<T> valueSupplier, Validator<T> validator) {
+      return onLazy("", valueSupplier, validator);
+    }
+
+    /**
+     * Adds a step that validates the value returned by the supplier and reports its errors under
+     * the given path. The supplier is called when the chain is validated.
+     *
+     * @param path the property path of the value
+     * @param valueSupplier the supplier of the value
+     * @param validator the validator
+     * @param <T> the type of the value
+     * @return this chain
+     */
+    public <T> ChainedValidator onLazy(
+        String path, Supplier<T> valueSupplier, Validator<T> validator) {
+      chain.add(path, valueSupplier, validator);
+      return this;
+    }
+
+    /**
+     * Adds one step per element of the collection.
+     *
+     * @param values the values to validate
+     * @param validator the validator
+     * @param <T> the type of the values
+     * @return this chain
+     */
+    public <T> ChainedValidator onEach(Collection<T> values, Validator<T> validator) {
+      return onEach("", values, validator);
+    }
+
+    /**
+     * Adds one step per element of the collection. Errors of {@link List} elements are reported
+     * under {@code path[index]}, e.g. {@code emails[1]}. Errors of elements of other collections
+     * are reported under {@code path}, because their order has no meaning.
+     *
+     * @param path the property path of the collection
+     * @param values the values to validate
+     * @param validator the validator
+     * @param <T> the type of the values
+     * @return this chain
+     */
+    public <T> ChainedValidator onEach(String path, Collection<T> values, Validator<T> validator) {
+      chain.addEach(path, values, validator);
+      return this;
+    }
+
+    /**
+     * Starts a conditional step. The precondition is evaluated when {@code then(...)} or {@code
+     * thenEach(...)} is called.
      *
      * @param precondition the precondition
-     * @return the instance of {@link PreconditionValidation}
+     * @return the conditional part of the chain
      */
     public PreconditionValidation when(Precondition precondition) {
       return new PreconditionValidation(precondition, this);
     }
 
     /**
-     * It validates the chain and returns the result
+     * Runs all steps and returns the combined result.
      *
-     * @return the result of validation
+     * @return the result of the validation
      */
     public ValidationResult validate() {
-      List<String> errors =
-          chain.stream()
-              .map(Step::execute)
-              .filter(validationResult -> !validationResult.isSuccess())
-              .flatMap(validationResult -> validationResult.getErrors().stream())
-              .toList();
-      if (errors.isEmpty()) {
-        return ValidationResult.SUCCESS;
-      }
-      return ValidationResult.createError(errors);
+      return chain.validate();
     }
 
     /**
-     * Apply a validator to a value. This method does not execute validation. It adds the validator
-     * to internal validation chain.
+     * Runs all steps and converts the result.
      *
-     * @param value the value to validate
-     * @param validator an instance of {@link Validator}
-     * @return the instance of {@link ChainedValidator} with updated validation chain.
-     * @param <T> the type of the value to validate
-     */
-    public <T> ChainedValidator on(T value, Validator<T> validator) {
-      chain.add(value, validator);
-      return this;
-    }
-
-    /**
-     * Apply a validator to value provided by {@param valueSupplier}. This method does not execute
-     * validation. It adds the validator to internal validation chain.
-     *
-     * @param valueSupplier the supplier of the value to validate
-     * @param validator an instance of {@link Validator}
-     * @param <T> the type of the value to validate
-     * @return the instance of {@link ChainedValidator} with updated validation chain.
-     */
-    public <T> ChainedValidator on(Supplier<T> valueSupplier, Validator<T> validator) {
-      chain.add(valueSupplier, validator);
-      return this;
-    }
-
-    /**
-     * Apply a validator to each value in the collection. This method does not execute validation.
-     * It adds the validator to internal validation chain.
-     *
-     * @param values the collection of values to validate
-     * @param validator an instance of {@link Validator}
-     * @param <T> the type of the values to validate
-     * @return the instance of {@link ChainedValidator} with updated validation chain.
-     */
-    public <T> ChainedValidator applyValidatorToEach(Collection<T> values, Validator<T> validator) {
-      for (T value : values) {
-        this.addValidator(value, validator);
-      }
-      return this;
-    }
-
-    /**
-     * It validates the chain and converts the result to the desired type
-     *
-     * @param validationResultConverter the converter
-     * @param <T> the type of the result
+     * @param converter the converter
+     * @param <R> the type of the converted result
      * @return the converted result
      */
-    public <T> T validateAndConvert(Function<ValidationResult, T> validationResultConverter) {
-      return validationResultConverter.apply(this.validate());
+    public <R> R validateAndConvert(Function<ValidationResult, R> converter) {
+      return converter.apply(validate());
     }
   }
 
-  private static <R> R getFieldValue(Field field, Object root) {
+  private static Object getFieldValue(Field field, Object root) {
     field.setAccessible(true);
     try {
-      return (R) field.get(root);
+      return field.get(root);
     } catch (IllegalAccessException e) {
-      throw new RuntimeException(e);
+      throw new IllegalStateException(e);
     }
   }
 }

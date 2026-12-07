@@ -14,8 +14,8 @@ public class EqualStringValidator implements Validator<String> {
   @Override
   public ValidationResult validate(String value) {
     if (referentString.equals(value)) {
-      return ValidationResult.SUCCESS;
+      return ValidationResult.valid();
     }
-    return ValidationResult.createError(value + "!=" + referentString);
+    return ValidationResult.invalid(value + "!=" + referentString);
   }
 }

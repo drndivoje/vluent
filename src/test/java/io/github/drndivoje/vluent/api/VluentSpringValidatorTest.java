@@ -2,57 +2,100 @@ package io.github.drndivoje.vluent.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.drndivoje.vluent.example.OlderThen18Validator;
-import io.github.drndivoje.vluent.example.User;
 import java.time.LocalDate;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.Errors;
+import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.testng.annotations.Test;
 
 public class VluentSpringValidatorTest {
 
-  private static final Validator<User> ADULT =
-      user -> new OlderThen18Validator().validate(user.birthday());
+  public record Address(String zipCode) {}
+
+  public record Person(String name, LocalDate birthDate, Address address) {}
+
+  private static final Validator<LocalDate> LEGAL_AGE =
+      birthDate ->
+          birthDate.isBefore(LocalDate.now().minusYears(18))
+              ? ValidationResult.valid()
+              : ValidationResult.invalid("age.min", "must be at least 18 years old", 18);
+
+  private static final Validator<Person> PERSON =
+      person ->
+          Vluent.createValidation()
+              .on("birthDate", person.birthDate(), LEGAL_AGE)
+              .on(
+                  "address",
+                  person.address(),
+                  address -> ValidationResult.invalid("zip.de", "must have 5 digits").at("zipCode"))
+              .validate();
+
+  private static Person person(LocalDate birthDate) {
+    return new Person("Bob", birthDate, new Address("123"));
+  }
 
   @Test
   public void shouldSupportValidatedTypeOnly() {
-    VluentSpringValidator<User> validator = new VluentSpringValidator<>(User.class, ADULT);
-    assertThat(validator.supports(User.class)).isTrue();
+    VluentSpringValidator<Person> validator = new VluentSpringValidator<>(Person.class, PERSON);
+    assertThat(validator.supports(Person.class)).isTrue();
     assertThat(validator.supports(String.class)).isFalse();
   }
 
   @Test
   public void shouldNotRejectValidObject() {
-    User user = new User("Bob", LocalDate.of(1960, 3, 3), 2303.3, "Street");
-    Errors errors = new BeanPropertyBindingResult(user, "user");
+    Person person = person(LocalDate.of(1960, 3, 3));
+    Errors errors = new BeanPropertyBindingResult(person, "person");
 
-    new VluentSpringValidator<>(User.class, ADULT).validate(user, errors);
+    new VluentSpringValidator<>(Person.class, p -> ValidationResult.valid())
+        .validate(person, errors);
 
     assertThat(errors.hasErrors()).isFalse();
   }
 
   @Test
-  public void shouldRejectInvalidObjectWithDefaultCode() {
-    User user = new User("Bob", LocalDate.now(), 2303.3, "Street");
-    Errors errors = new BeanPropertyBindingResult(user, "user");
+  public void shouldReportFieldErrorsWithCodeArgumentsAndNestedPath() {
+    Person person = person(LocalDate.now());
+    Errors errors = new BeanPropertyBindingResult(person, "person");
 
-    new VluentSpringValidator<>(User.class, ADULT).validate(user, errors);
+    new VluentSpringValidator<>(Person.class, PERSON).validate(person, errors);
 
-    assertThat(errors.getErrorCount()).isEqualTo(1);
-    ObjectError error = errors.getGlobalError();
-    assertThat(error.getDefaultMessage()).isEqualTo("to young");
-    assertThat(error.getCodes()).containsExactly("Vluent.user", "Vluent");
-    assertThat(error.getArguments()).isNullOrEmpty();
+    FieldError birthDate = errors.getFieldError("birthDate");
+    assertThat(birthDate.getCodes()).contains("age.min.person.birthDate", "age.min");
+    assertThat(birthDate.getArguments()).containsExactly(18);
+    assertThat(birthDate.getDefaultMessage()).isEqualTo("must be at least 18 years old");
+    assertThat(birthDate.getRejectedValue()).isEqualTo(person.birthDate());
+
+    FieldError zipCode = errors.getFieldError("address.zipCode");
+    assertThat(zipCode.getCodes()).contains("zip.de.person.address.zipCode", "zip.de");
+    assertThat(zipCode.getRejectedValue()).isEqualTo("123");
   }
 
   @Test
-  public void shouldRejectInvalidObjectWithCustomCode() {
-    User user = new User("Bob", LocalDate.now(), 2303.3, "Street");
-    Errors errors = new BeanPropertyBindingResult(user, "user");
+  public void shouldReportErrorWithoutPathAsObjectError() {
+    Person person = person(LocalDate.now());
+    Errors errors = new BeanPropertyBindingResult(person, "person");
 
-    new VluentSpringValidator<>(User.class, ADULT, "user.too.young").validate(user, errors);
+    new VluentSpringValidator<>(Person.class, p -> ValidationResult.invalid("invalid person"))
+        .validate(person, errors);
 
-    assertThat(errors.getGlobalError().getCodes()).contains("user.too.young");
+    ObjectError error = errors.getGlobalError();
+    assertThat(error.getCodes()).containsExactly("vluent.invalid.person", "vluent.invalid");
+    assertThat(error.getDefaultMessage()).isEqualTo("invalid person");
+    assertThat(errors.getFieldErrorCount()).isZero();
+  }
+
+  @Test
+  public void shouldReportUnknownPathAsObjectError() {
+    Person person = person(LocalDate.now());
+    Errors errors = new BeanPropertyBindingResult(person, "person");
+
+    new VluentSpringValidator<>(
+            Person.class, p -> ValidationResult.invalid("code", "message").at("birthDat"))
+        .validate(person, errors);
+
+    assertThat(errors.getFieldErrorCount()).isZero();
+    assertThat(errors.getGlobalError().getCodes()).containsExactly("code.person", "code");
+    assertThat(errors.getGlobalError().getDefaultMessage()).isEqualTo("birthDat: message");
   }
 }

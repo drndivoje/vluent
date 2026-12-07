@@ -1,22 +1,35 @@
 package io.github.drndivoje.vluent.internal.beanvalidation;
 
 import io.github.drndivoje.vluent.api.ValidateBeanWith;
+import io.github.drndivoje.vluent.api.ValidationError;
 import io.github.drndivoje.vluent.api.ValidationResult;
 import io.github.drndivoje.vluent.api.Validator;
 import io.github.drndivoje.vluent.internal.Util;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder;
+import jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext;
+import jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderDefinedContext;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Jakarta Bean Validation constraint validator implementation for {@link ValidateBeanWith}
  * annotation.
  *
- * <p>This validator executes all configured Vluent validators and returns success only if all of
- * them pass validation.
+ * <p>It executes all configured Vluent validators. Each {@link ValidationError} is reported as a
+ * separate constraint violation with the error's path as property path. The message is escaped, so
+ * it is not interpreted as a message template. Codes and arguments cannot be carried by a
+ * constraint violation and are not reported.
  */
 public class VluentJakartaBeanValidator implements ConstraintValidator<ValidateBeanWith, Object> {
+
+  private static final Pattern SEGMENT = Pattern.compile("([^\\[\\]]*)((?:\\[\\d+])*)");
+  private static final Pattern INDEX = Pattern.compile("\\[(\\d+)]");
+
   private List<Validator<Object>> validators;
 
   /** Default constructor. */
@@ -27,24 +40,114 @@ public class VluentJakartaBeanValidator implements ConstraintValidator<ValidateB
     Class<? extends Validator>[] validatorClasses = constraintAnnotation.value();
     this.validators =
         Arrays.stream(validatorClasses).sequential().map(Util::createValidatorInstance).toList();
-
-    ConstraintValidator.super.initialize(constraintAnnotation);
   }
 
   @Override
   public boolean isValid(Object value, ConstraintValidatorContext context) {
     boolean isValid = true;
     for (Validator<Object> validator : validators) {
-      ValidationResult validationResult = validator.validate(value);
-      if (!validationResult.isSuccess()) {
-        // report Vluent's own messages instead of the generic ValidateBeanWith message
+      ValidationResult result = validator.validate(value);
+      if (!result.isValid()) {
+        // report Vluent's own errors instead of the generic ValidateBeanWith message
         context.disableDefaultConstraintViolation();
-        for (String error : validationResult.getErrors()) {
-          context.buildConstraintViolationWithTemplate(error).addConstraintViolation();
+        for (ValidationError error : result.getErrors()) {
+          addViolation(context, error);
         }
         isValid = false;
       }
     }
     return isValid;
+  }
+
+  private static void addViolation(ConstraintValidatorContext context, ValidationError error) {
+    List<Node> nodes = parse(error.path());
+    if (nodes == null) {
+      // unparsable path: report on the object and keep the path in the message
+      context
+          .buildConstraintViolationWithTemplate(escape(error.path() + ": " + error.message()))
+          .addConstraintViolation();
+      return;
+    }
+    ConstraintViolationBuilder builder =
+        context.buildConstraintViolationWithTemplate(escape(error.message()));
+    // an index belongs to the element of the previous property, which in the Bean Validation API
+    // is set on the following node (or on a bean node at the end)
+    Object current = builder;
+    Integer pendingIndex = null;
+    for (Node node : nodes) {
+      NodeBuilderCustomizableContext property = addPropertyNode(current, node.name());
+      current = pendingIndex == null ? property : property.inIterable().atIndex(pendingIndex);
+      pendingIndex = node.index();
+    }
+    if (pendingIndex != null) {
+      addBeanNode(current).inIterable().atIndex(pendingIndex).addConstraintViolation();
+    } else if (current instanceof NodeBuilderCustomizableContext c) {
+      c.addConstraintViolation();
+    } else if (current instanceof NodeBuilderDefinedContext c) {
+      c.addConstraintViolation();
+    } else {
+      builder.addConstraintViolation();
+    }
+  }
+
+  private static NodeBuilderCustomizableContext addPropertyNode(Object current, String name) {
+    return switch (current) {
+      case NodeBuilderCustomizableContext c -> c.addPropertyNode(name);
+      case NodeBuilderDefinedContext c -> c.addPropertyNode(name);
+      case ConstraintViolationBuilder c -> c.addPropertyNode(name);
+      default -> throw new IllegalStateException("Unexpected builder " + current);
+    };
+  }
+
+  private static ConstraintViolationBuilder.LeafNodeBuilderCustomizableContext addBeanNode(
+      Object current) {
+    return switch (current) {
+      case NodeBuilderCustomizableContext c -> c.addBeanNode();
+      case NodeBuilderDefinedContext c -> c.addBeanNode();
+      default -> throw new IllegalStateException("Unexpected builder " + current);
+    };
+  }
+
+  /** A property node with an optional index of the element, e.g. {@code emails[1]}. */
+  private record Node(String name, Integer index) {}
+
+  /**
+   * Parses a path like {@code items[0].sku} into nodes. Only one index per segment is supported.
+   *
+   * @return the nodes, empty for an empty path, or {@code null} if the path cannot be parsed
+   */
+  static List<Node> parse(String path) {
+    List<Node> nodes = new ArrayList<>();
+    if (path.isEmpty()) {
+      return nodes;
+    }
+    for (String segment : path.split("\\.", -1)) {
+      Matcher matcher = SEGMENT.matcher(segment);
+      if (!matcher.matches() || matcher.group(1).isEmpty()) {
+        return null;
+      }
+      Matcher index = INDEX.matcher(matcher.group(2));
+      List<Integer> indexes = new ArrayList<>();
+      while (index.find()) {
+        indexes.add(Integer.parseInt(index.group(1)));
+      }
+      if (indexes.size() > 1) {
+        return null;
+      }
+      nodes.add(new Node(matcher.group(1), indexes.isEmpty() ? null : indexes.get(0)));
+    }
+    return nodes;
+  }
+
+  /** Escapes the characters that have a meaning in Bean Validation message templates. */
+  static String escape(String message) {
+    StringBuilder escaped = new StringBuilder(message.length());
+    for (char c : message.toCharArray()) {
+      if (c == '\\' || c == '{' || c == '}' || c == '$') {
+        escaped.append('\\');
+      }
+      escaped.append(c);
+    }
+    return escaped.toString();
   }
 }
