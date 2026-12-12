@@ -46,5 +46,5 @@ public @interface ValidateBeanWith {
    *
    * @return the validators to run for this bean
    */
-  Class<? extends Validator>[] value() default {};
+  Class<? extends Validator<?>>[] value() default {};
 }

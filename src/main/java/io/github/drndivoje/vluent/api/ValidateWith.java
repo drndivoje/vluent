@@ -15,5 +15,5 @@ public @interface ValidateWith {
    *
    * @return the array of validators
    */
-  Class<? extends Validator>[] value() default {};
+  Class<? extends Validator<?>>[] value() default {};
 }
