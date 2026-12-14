@@ -6,10 +6,11 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * Single validation step in validation chain. It executes validation on the value using correlated
- * validator and places the errors under the path of the step.
+ * A single step of a validation chain. It validates the supplied value with its validator and
+ * places the errors under the path of the step. An exception thrown by the supplier or the
+ * validator, or a {@code null} result, is reported as an error.
  *
- * @param <T> type of value to validate
+ * @param <T> the type of the value to validate
  */
 public class Step<T> {
 

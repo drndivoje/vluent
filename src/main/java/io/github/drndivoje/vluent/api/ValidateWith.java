@@ -5,15 +5,28 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** It is used to define multiple validators for a single field. */
+/**
+ * Declares the validators to apply to the annotated field when its object is validated with {@link
+ * Vluent#scan(Object)}.
+ *
+ * <pre>{@code
+ * class User {
+ *   @ValidateWith({NotBlankValidator.class, MaxLengthValidator.class})
+ *   private String name;
+ * }
+ * }</pre>
+ *
+ * <p>Each validator class must be public and have a public no-argument constructor. Errors are
+ * reported under the name of the field.
+ */
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ValidateWith {
 
   /**
-   * It defines multiple validators for a single field.
+   * The validator classes to apply to the field, in the order in which they are executed.
    *
-   * @return the array of validators
+   * @return the validator classes
    */
   Class<? extends Validator<?>>[] value() default {};
 }

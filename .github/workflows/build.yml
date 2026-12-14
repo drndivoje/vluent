@@ -1,4 +1,4 @@
-name: Build
+pluginsname: Build
 
 on:
   push:

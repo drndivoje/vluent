@@ -5,10 +5,17 @@ import org.springframework.beans.InvalidPropertyException;
 import org.springframework.validation.Errors;
 
 /**
- * Adapter which exposes a Vluent {@link Validator} as a Spring {@link
- * org.springframework.validation.Validator}. It can be registered on a {@code WebDataBinder} (e.g.
- * in an {@code @InitBinder} method) so that the Vluent validator is executed for {@code @Valid}
- * arguments.
+ * An adapter that exposes a Vluent {@link Validator} as a Spring {@link
+ * org.springframework.validation.Validator}. It can be registered on a {@code WebDataBinder}, e.g.
+ * in an {@code @InitBinder} method, so that the Vluent validator is executed for {@code @Valid}
+ * arguments:
+ *
+ * <pre>{@code
+ * @InitBinder("user")
+ * void initBinder(WebDataBinder binder) {
+ *   binder.addValidators(new VluentSpringValidator<>(User.class, new UserValidator()));
+ * }
+ * }</pre>
  *
  * <p>Each {@link ValidationError} is reported with its code, arguments and message:
  *
@@ -33,10 +40,10 @@ public final class VluentSpringValidator<T> implements org.springframework.valid
   private final Validator<T> validator;
 
   /**
-   * Creates the adapter.
+   * Creates an adapter for the given type and validator.
    *
-   * @param type the type of the validated object
-   * @param validator the Vluent validator
+   * @param type the type of the validated object; the adapter supports this type and its subtypes
+   * @param validator the Vluent validator to execute
    */
   public VluentSpringValidator(Class<T> type, Validator<T> validator) {
     this.type = type;

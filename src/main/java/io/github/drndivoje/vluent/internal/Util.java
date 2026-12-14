@@ -4,7 +4,7 @@ import io.github.drndivoje.vluent.api.Validator;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 
-/** Utility class */
+/** Internal utility methods. Not part of the public API. */
 public final class Util {
 
   private Util() {
@@ -14,9 +14,11 @@ public final class Util {
   /**
    * Creates a validator instance using its no-argument constructor.
    *
-   * @param validatorClass validator implementation class
-   * @param <T> validator value type
+   * @param validatorClass the validator implementation class
+   * @param <T> the type of the value validated by the validator
    * @return a new validator instance
+   * @throws IllegalStateException if the class has no public no-argument constructor or cannot be
+   *     instantiated
    */
   public static <T> Validator<T> createValidatorInstance(
       Class<? extends Validator> validatorClass) {
@@ -27,10 +29,10 @@ public final class Util {
           return (Validator<T>) constructor.newInstance();
         } catch (InstantiationException e) {
           throw new IllegalStateException(
-              "Cannon create validator instance from " + validatorClass.getCanonicalName(), e);
+              "Cannot create validator instance from " + validatorClass.getCanonicalName(), e);
         } catch (IllegalAccessException e) {
           throw new IllegalStateException(
-              "Cannon access constructor of  validator class " + validatorClass.getCanonicalName(),
+              "Cannot access constructor of validator class " + validatorClass.getCanonicalName(),
               e);
         } catch (InvocationTargetException e) {
           throw new IllegalStateException(

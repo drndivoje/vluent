@@ -17,13 +17,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Jakarta Bean Validation constraint validator implementation for {@link ValidateBeanWith}
- * annotation.
+ * The Jakarta Bean Validation constraint validator for the {@link ValidateBeanWith} annotation.
  *
  * <p>It executes all configured Vluent validators. Each {@link ValidationError} is reported as a
- * separate constraint violation with the error's path as property path. The message is escaped, so
- * it is not interpreted as a message template. Codes and arguments cannot be carried by a
- * constraint violation and are not reported.
+ * separate constraint violation, with the error's path as the property path. The message is
+ * escaped, so it is not interpreted as a message template. Codes and arguments cannot be carried by
+ * a constraint violation and are not reported.
  */
 public class VluentJakartaBeanValidator implements ConstraintValidator<ValidateBeanWith, Object> {
 
@@ -32,7 +31,7 @@ public class VluentJakartaBeanValidator implements ConstraintValidator<ValidateB
 
   private List<Validator<Object>> validators;
 
-  /** Default constructor. */
+  /** Creates the validator. It is called by the Bean Validation provider. */
   public VluentJakartaBeanValidator() {}
 
   @Override

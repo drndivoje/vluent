@@ -43,6 +43,9 @@ public class VluentTest {
   }
 
   @Test
+  public void shouldExecuteMultiplePreconditions() {}
+
+  @Test
   public void shouldValidateWithComplexPreconditions() {
     User user = new User("Bob", LocalDate.of(1960, 3, 3), 2303.3, "Street");
     // validate that only users born before 1970 and named Bob must have salary greater then 2000

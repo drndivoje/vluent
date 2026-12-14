@@ -37,10 +37,10 @@ public final class AnnotationResolution {
           return (Validator<T>) constructor.newInstance();
         } catch (InstantiationException e) {
           throw new IllegalStateException(
-              "Cannon create validator instance from " + validatorClass.getCanonicalName(), e);
+              "Cannot create validator instance from " + validatorClass.getCanonicalName(), e);
         } catch (IllegalAccessException e) {
           throw new IllegalStateException(
-              "Cannon access constructor of validator class " + validatorClass.getCanonicalName(),
+              "Cannot access constructor of validator class " + validatorClass.getCanonicalName(),
               e);
         } catch (InvocationTargetException e) {
           throw new IllegalStateException(

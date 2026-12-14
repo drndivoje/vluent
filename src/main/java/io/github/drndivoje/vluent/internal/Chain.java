@@ -8,7 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** It holds all validation steps (as {@link Step}) of one validation chain. */
+/** Holds the {@link Step}s of one validation chain, in the order in which they were added. */
 public class Chain {
 
   private final List<Step<?>> steps = new ArrayList<>();

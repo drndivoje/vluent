@@ -30,9 +30,10 @@ public record ValidationError(String path, String code, String message, List<Obj
    * Creates a validation error.
    *
    * @param path the property path; {@code null} is treated as empty
-   * @param code the error code, not {@code null}
-   * @param message the default message, not {@code null}
-   * @param args the message arguments; {@code null} is treated as empty
+   * @param code the error code; must not be {@code null}
+   * @param message the default message; must not be {@code null}
+   * @param args the message arguments; {@code null} is treated as empty. The list is copied.
+   * @throws NullPointerException if {@code code} or {@code message} is {@code null}
    */
   public ValidationError {
     Objects.requireNonNull(code, "code");
@@ -46,8 +47,8 @@ public record ValidationError(String path, String code, String message, List<Obj
    * under {@code address} becomes {@code address.zipCode}, and {@code [2]} under {@code emails}
    * becomes {@code emails[2]}.
    *
-   * @param parent the parent path; if empty, this error is returned unchanged
-   * @return the error with the combined path
+   * @param parent the parent path; if {@code null} or empty, this error is returned unchanged
+   * @return a new error with the combined path, or this error if {@code parent} is empty
    */
   public ValidationError under(String parent) {
     if (parent == null || parent.isEmpty()) {
