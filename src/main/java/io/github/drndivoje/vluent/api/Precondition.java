@@ -22,7 +22,12 @@ import java.util.function.Supplier;
  * <p>A precondition is evaluated when the chain is validated, and it may be evaluated more than
  * once, e.g. once per element of a collection. It should therefore be fast and free of side
  * effects.
+ *
+ * @deprecated Part of the per-object chain API. With {@link Vluent#validator(Class)}, conditions
+ *     are {@link java.util.function.Predicate}s on the validated object, see {@link
+ *     ValidatorBuilder#when}.
  */
+@Deprecated(since = "0.0.6", forRemoval = true)
 public interface Precondition extends Supplier<Boolean> {
 
   /**

@@ -18,7 +18,11 @@ import java.lang.annotation.Target;
  *
  * <p>Each validator class must be public and have a public no-argument constructor. Errors are
  * reported under the name of the field.
+ *
+ * @deprecated Relies on reflection and does not check validator types against field types. Build a
+ *     validator with {@link Vluent#validator(Class)} instead.
  */
+@Deprecated(since = "0.0.6", forRemoval = true)
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ValidateWith {

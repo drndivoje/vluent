@@ -6,40 +6,55 @@ import io.github.drndivoje.vluent.internal.PreconditionValidator;
 import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The entry point of Vluent: creates validation chains.
+ * The entry point of Vluent: builds reusable, typed validators.
  *
  * <pre>{@code
- * ValidationResult result =
- *     Vluent.createValidation()
- *         .on("name", user.name(), NOT_BLANK)
- *         .on("birthDate", user.birthDate(), LEGAL_AGE)
- *         .onEach("emails", user.emails(), VALID_EMAIL)
- *         .validate();
+ * static final Validator<User> USER =
+ *     Vluent.validator(User.class)
+ *         .field("name", User::name, NOT_BLANK)
+ *         .field("birthDate", User::birthDate, LEGAL_AGE)
+ *         .each("emails", User::emails, VALID_EMAIL)
+ *         .build();
+ *
+ * ValidationResult result = USER.validate(user);
  * }</pre>
  *
- * <p>Adding steps to a chain does not run the validation. All steps are executed, in the order in
- * which they were added, when {@link ChainedValidator#validate()} or {@link
- * ChainedValidator#validateAndConvert(Function)} is called. The validation does not stop at the
- * first error: the result contains the errors of all steps.
- *
- * <p>Each step can be given a property path, e.g. {@code birthDate}. The errors of the step are
+ * <p>Each rule can be given a property path, e.g. {@code birthDate}. The errors of the rule are
  * reported under this path. Paths of nested validators are combined: an error with the path {@code
  * zipCode}, reported by an address validator applied to {@code address}, is reported as {@code
- * address.zipCode}.
+ * address.zipCode}. See {@link ValidatorBuilder} for all rule types.
  */
 public final class Vluent {
 
   private Vluent() {}
 
   /**
-   * Creates an empty validation chain.
+   * Starts building a validator for objects of the given type. The type is used only to infer the
+   * type parameter of the builder.
+   *
+   * @param type the class of the validated objects
+   * @param <T> the type of the validated objects
+   * @return a new, empty builder
+   * @throws NullPointerException if {@code type} is {@code null}
+   */
+  public static <T> ValidatorBuilder<T> validator(Class<T> type) {
+    Objects.requireNonNull(type, "type must not be null");
+    return new ValidatorBuilder<>();
+  }
+
+  /**
+   * Creates an empty validation chain for one object.
    *
    * @return the new validation chain
+   * @deprecated A chain captures the values of one object and must be rebuilt for every object.
+   *     Build a reusable validator with {@link #validator(Class)} instead.
    */
+  @Deprecated(since = "0.0.6", forRemoval = true)
   public static ChainedValidator createValidation() {
     return new ChainedValidator();
   }
@@ -58,7 +73,10 @@ public final class Vluent {
    * @return a new validation chain, to which further steps can be added
    * @throws IllegalStateException if a validator class cannot be instantiated or a field cannot be
    *     read
+   * @deprecated Relies on reflection and does not check validator types against field types. Build
+   *     a validator with {@link #validator(Class)} instead.
    */
+  @Deprecated(since = "0.0.6", forRemoval = true)
   public static <T> ChainedValidator scan(T toValidate) {
     ChainedValidator chainedValidator = new ChainedValidator();
     for (Field field : toValidate.getClass().getDeclaredFields()) {
@@ -78,7 +96,10 @@ public final class Vluent {
    * The conditional part of a validation chain, created by {@link
    * ChainedValidator#when(Precondition)}. Call one of the {@code then} methods to add the
    * conditional step and continue with the chain.
+   *
+   * @deprecated Part of the per-object chain API. Use {@link ValidatorBuilder#when} instead.
    */
+  @Deprecated(since = "0.0.6", forRemoval = true)
   public static final class PreconditionValidation {
 
     private final Precondition precondition;
@@ -158,7 +179,10 @@ public final class Vluent {
    *
    * <p>Instances are mutable and not thread-safe. A chain can be validated more than once; each
    * call executes all steps again.
+   *
+   * @deprecated A chain captures the values of one object. Use {@link ValidatorBuilder} instead.
    */
+  @Deprecated(since = "0.0.6", forRemoval = true)
   public static final class ChainedValidator {
 
     private final Chain chain = new Chain();
@@ -195,8 +219,8 @@ public final class Vluent {
     /**
      * Adds a step that validates the value returned by the supplier. The supplier is called when
      * the chain is validated, not when this method is called. Use it for values that are expensive
-     * to compute or that may change before the validation. If the supplier throws an exception, the
-     * step is reported as invalid.
+     * to compute or that may change before the validation. Exceptions thrown by the supplier are
+     * not caught.
      *
      * @param valueSupplier the supplier of the value
      * @param validator the validator to apply to the value
@@ -210,7 +234,7 @@ public final class Vluent {
     /**
      * Adds a step that validates the value returned by the supplier and reports its errors under
      * the given path. The supplier is called when the chain is validated, not when this method is
-     * called. If the supplier throws an exception, the step is reported as invalid.
+     * called. Exceptions thrown by the supplier are not caught.
      *
      * @param path the property path of the value, e.g. {@code birthDate}
      * @param valueSupplier the supplier of the value

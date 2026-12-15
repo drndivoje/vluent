@@ -1,6 +1,7 @@
 package io.github.drndivoje.vluent.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.drndivoje.vluent.example.EqualStringValidator;
 import io.github.drndivoje.vluent.example.OlderThen18Validator;
@@ -71,8 +72,7 @@ public class VluentTest {
             .then(user.salary(), salaryValidator.invert())
             .validate();
     assertThat(validationResult2.isValid()).isFalse();
-    assertThat(validationResult2.getMessages())
-        .containsExactly("Inverted validation failed for value: 2303.3");
+    assertThat(validationResult2.getMessages()).containsExactly("Inverted validation failed");
   }
 
   @Test
@@ -255,20 +255,16 @@ public class VluentTest {
   }
 
   @Test
-  public void shouldReportExceptionUnderPath() {
-    ValidationResult result =
+  public void shouldPropagateExceptions() {
+    Vluent.ChainedValidator chain =
         Vluent.createValidation()
             .on(
                 "name",
                 "value",
                 (Validator<String>)
                     value -> {
-                      throw new IllegalStateException();
-                    })
-            .validate();
-    assertThat(result.getErrors())
-        .containsExactly(
-            new ValidationError(
-                "name", ValidationError.DEFAULT_CODE, IllegalStateException.class.getName(), null));
+                      throw new IllegalStateException("bug");
+                    });
+    assertThatThrownBy(chain::validate).isInstanceOf(IllegalStateException.class).hasMessage("bug");
   }
 }

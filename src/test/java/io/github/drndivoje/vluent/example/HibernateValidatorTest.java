@@ -2,6 +2,7 @@ package io.github.drndivoje.vluent.example;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.drndivoje.vluent.api.DelegatingValidator;
 import io.github.drndivoje.vluent.api.ValidateBeanWith;
 import io.github.drndivoje.vluent.api.ValidationResult;
 import io.github.drndivoje.vluent.api.Vluent;
@@ -29,6 +30,32 @@ public class HibernateValidatorTest {
       return value.firstName().startsWith("A")
           ? ValidationResult.valid()
           : ValidationResult.invalid("name.a", "Does not start with A").at("firstName");
+    }
+  }
+
+  @ValidateBeanWith(BookingValidator.class)
+  public record Booking(String reference, LocalDate start, LocalDate end) {}
+
+  public static class BookingValidator extends DelegatingValidator<Booking> {
+    static final io.github.drndivoje.vluent.api.Validator<Booking> RULES =
+        Vluent.validator(Booking.class)
+            .field(
+                "reference",
+                Booking::reference,
+                ref ->
+                    ref != null && !ref.isBlank()
+                        ? ValidationResult.valid()
+                        : ValidationResult.invalid("required", "must not be blank"))
+            .rule(
+                b ->
+                    b.end().isAfter(b.start())
+                        ? ValidationResult.valid()
+                        : ValidationResult.invalid("date.order", "must be after the start date")
+                            .at("end"))
+            .build();
+
+    public BookingValidator() {
+      super(RULES);
     }
   }
 
@@ -102,5 +129,22 @@ public class HibernateValidatorTest {
             org.assertj.core.groups.Tuple.tuple("items[1].sku", "must not be blank"),
             org.assertj.core.groups.Tuple.tuple("tags[1]", "must not be blank"),
             org.assertj.core.groups.Tuple.tuple("", "invalid order"));
+  }
+
+  @Test
+  public void shouldRunTypedValidatorThroughDelegatingValidator() {
+    Booking booking = new Booking(" ", LocalDate.of(2026, 5, 2), LocalDate.of(2026, 5, 1));
+
+    Set<ConstraintViolation<Booking>> violations = validator.validate(booking);
+
+    assertThat(violations)
+        .extracting(v -> v.getPropertyPath().toString(), ConstraintViolation::getMessage)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple("reference", "must not be blank"),
+            org.assertj.core.groups.Tuple.tuple("end", "must be after the start date"));
+    assertThat(
+            validator.validate(
+                new Booking("B-1", LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 2))))
+        .isEmpty();
   }
 }
