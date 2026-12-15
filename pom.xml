@@ -5,12 +5,13 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>io.github.drndivoje</groupId>
-  <artifactId>vluent</artifactId>
+  <artifactId>vluent-parent</artifactId>
   <version>0.0.6-SNAPSHOT</version>
+  <packaging>pom</packaging>
 
-  <name>Vluent Simple Validation Library</name>
-  <description>Fluent Validation in Java</description>
-  <url>http://github.com/drndivoje/vluent</url>
+  <name>Vluent Parent</name>
+  <description>Parent POM of Vluent, business validation rules as small, testable Java objects</description>
+  <url>https://github.com/drndivoje/vluent</url>
   <developers>
     <developer>
       <id>drndivoje</id>
@@ -21,51 +22,60 @@
   <scm>
     <connection>scm:git:git://github.com/drndivoje/vluent.git</connection>
     <developerConnection>scm:git:ssh://github.com:drndivoje/vluent.git</developerConnection>
-    <url>http://github.com/drndivoje/vluent/tree/main</url>
+    <url>https://github.com/drndivoje/vluent/tree/master</url>
   </scm>
-
   <licenses>
     <license>
       <name>MIT License</name>
       <url>https://opensource.org/licenses/MIT</url>
     </license>
   </licenses>
+
+  <modules>
+    <module>vluent</module>
+    <module>vluent-spring-boot-starter</module>
+  </modules>
+
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>21</maven.compiler.release>
+
+    <!-- The starter is compiled against the oldest supported Spring Boot version. CI also tests it
+         against the newest one: -Dspring-boot.version=4.1.2 -->
+    <spring-boot.version>3.5.16</spring-boot.version>
+
+    <jakarta-validation.version>3.1.1</jakarta-validation.version>
+    <spring.version>6.2.19</spring.version>
+    <testng.version>7.11.0</testng.version>
+    <assertj.version>3.27.7</assertj.version>
+    <hibernate-validator.version>8.0.1.Final</hibernate-validator.version>
   </properties>
-  <dependencies>
-    <dependency>
-      <groupId>jakarta.validation</groupId>
-      <artifactId>jakarta.validation-api</artifactId>
-      <version>3.1.1</version>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.springframework</groupId>
-      <artifactId>spring-context</artifactId>
-      <version>6.2.19</version>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.testng</groupId>
-      <artifactId>testng</artifactId>
-      <version>7.11.0</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.assertj</groupId>
-      <artifactId>assertj-core</artifactId>
-      <version>3.27.7</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.hibernate.validator</groupId>
-      <artifactId>hibernate-validator</artifactId>
-      <version>8.0.1.Final</version>
-      <scope>test</scope>
-    </dependency>
-  </dependencies>
+
   <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>3.14.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.5.4</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-javadoc-plugin</artifactId>
+          <version>3.10.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-source-plugin</artifactId>
+          <version>3.3.1</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
     <plugins>
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
@@ -92,17 +102,7 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.14.0</version>
-        <configuration>
-          <source>21</source>
-          <target>21</target>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
-        <version>3.10.1</version>
         <executions>
           <execution>
             <id>attach-javadocs</id>
@@ -115,7 +115,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-source-plugin</artifactId>
-        <version>3.3.1</version>
         <executions>
           <execution>
             <id>attach-sources</id>
@@ -127,37 +126,12 @@
       </plugin>
     </plugins>
   </build>
+
   <profiles>
     <profile>
       <id>deployment</id>
       <build>
         <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-javadoc-plugin</artifactId>
-            <version>3.10.1</version>
-            <executions>
-              <execution>
-                <id>attach-javadocs</id>
-                <goals>
-                  <goal>jar</goal>
-                </goals>
-              </execution>
-            </executions>
-          </plugin>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-source-plugin</artifactId>
-            <version>3.3.1</version>
-            <executions>
-              <execution>
-                <id>attach-sources</id>
-                <goals>
-                  <goal>jar-no-fork</goal>
-                </goals>
-              </execution>
-            </executions>
-          </plugin>
           <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-gpg-plugin</artifactId>
@@ -195,5 +169,4 @@
       </build>
     </profile>
   </profiles>
-
 </project>

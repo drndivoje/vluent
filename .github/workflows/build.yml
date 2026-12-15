@@ -31,3 +31,26 @@ jobs:
       - name: Build example
         working-directory: example
         run: ./mvnw -B -ntp verify
+
+  # The starter is compiled against the oldest supported Spring Boot version; check that it also
+  # works with the other supported versions.
+  spring-boot-compatibility:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        spring-boot: [ '3.5.16', '4.1.2' ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Test starter with Spring Boot ${{ matrix.spring-boot }}
+        run: ./mvnw -B -ntp -Dspring-boot.version=${{ matrix.spring-boot }} -pl vluent-spring-boot-starter -am verify

@@ -24,6 +24,11 @@ public class UserService {
     return Optional.ofNullable(users.get(id));
   }
 
+  public boolean existsByName(String firstName, String lastName) {
+    return users.values().stream()
+        .anyMatch(u -> u.firstName().equals(firstName) && u.lastName().equals(lastName));
+  }
+
   public List<User> getUsers() {
     return users.values().stream().toList();
   }

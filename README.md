@@ -3,6 +3,7 @@
 [![Build](https://github.com/drndivoje/vluent/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/drndivoje/vluent/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.drndivoje/vluent?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.drndivoje/vluent)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![Javadoc](https://javadoc.io/badge2/io.github.drndivoje/vluent/javadoc.svg)](https://javadoc.io/doc/io.github.drndivoje/vluent)
 [![Java](https://img.shields.io/badge/Java-21-blue.svg)](https://openjdk.org/projects/jdk/21/)
 
 > Business validation rules as small, testable Java objects — composed with a fluent API,
@@ -46,11 +47,49 @@ address.zipCode  zip.de    German zip code must have 5 digits   [5]
 - **Conditions read like the policy.** `when(isSelfEmployed.and(isNew), rules -> ...)`.
 - **Errors point to the field.** Paths, codes and arguments — the same model as Spring's
   `FieldError`, so `messages.properties` and API error responses can use them directly.
-- **Cross-field rules too.** A rule on the whole object can still point to one field.
-- **Fits Spring Boot.** Plug it into `@Valid` as a Spring validator or a Bean Validation
-  constraint.
-- **No reflection, no dependencies.** Values are read through method references. Spring and
-  Jakarta Validation are optional.
+- **Works with Bean Validation, not against it.** Keep `@NotBlank` for the simple checks. In Spring
+  Boot, declare a `Validator<User>` bean and `@Valid User` runs both, into one set of errors.
+- **No reflection, no required dependencies.** Values are read through method references.
+
+### Vluent and the alternatives
+
+|                              | Vluent                                         | Bean Validation (Hibernate Validator)                | YAVI                                                  | Spring `Validator`                          |
+|------------------------------|------------------------------------------------|------------------------------------------------------|-------------------------------------------------------|---------------------------------------------|
+| Style                        | fluent, typed (method references)              | annotations                                          | fluent, typed (method references)                     | imperative (`errors.rejectValue(...)`)      |
+| Conditional rules            | `when(predicate, rules -> ...)`                | groups, group sequence providers or a custom class-level constraint | `constraintOnCondition`, also with an external context | your own `if`                             |
+| Cross-field rules            | `rule(...)` + `at("field")`                    | custom class-level constraint                        | `constraintOnTarget`                                  | your own code                               |
+| Error code + arguments       | ✔ code and positional arguments                | message template; Spring derives codes and arguments | ✔ message key and arguments                           | ✔ codes and arguments                       |
+| Nested and list paths        | ✔ `address.zipCode`, `emails[1]`               | ✔ with `@Valid` cascading                            | ✔ `nest`, `forEach`                                   | manual (`pushNestedPath`)                   |
+| Reflection                   | none                                           | yes                                                  | none                                                  | for field access (`BeanWrapper`)            |
+| Required dependencies        | none                                           | the API and a provider                               | none                                                  | Spring Framework                            |
+| Spring MVC `@Valid`          | ✔ starter: validator beans apply automatically | ✔ built into Spring Boot                             | adapters (`violations.apply(result::rejectValue)`), wired by hand | ✔ registered per controller (`@InitBinder`) |
+| Same errors as `@NotBlank`¹  | ✔ same `BindingResult`, same codes             | —                                                    | not documented                                        | ✔ same `BindingResult`                      |
+| Built-in rules               | ~20 common ones (see [Built-in rules](#built-in-rules)) | the standard constraints plus Hibernate's extras | an extensive set (strings, numbers, dates, collections, `uuid`, `url`, `luhn`, ...) | none (`ValidationUtils.rejectIfEmpty`)      |
+| Minimum Java                 | 21                                             | 17 (Hibernate Validator 9)                           | 21 (0.18), 8 (0.17)                                   | 17 (Spring Framework 6)                     |
+
+¹ Whether the library's errors end up in the same Spring `BindingResult` as the Bean Validation
+annotations of the same object, so that one response lists both.
+
+Checked in December 2026 against Hibernate Validator 9.1, YAVI 0.18.3 and Spring Framework 7.1.
+[Open an issue](https://github.com/drndivoje/vluent/issues) if something is out of date.
+
+**Use it together with Bean Validation.** Vluent doesn't replace `@NotBlank`, `@Size` or
+`@Email`; keep them where they fit. Vluent is for the rules annotations can't express well:
+conditions, cross-field rules, and rules that need a repository or a service. Its built-in rules
+use the Bean Validation names as error codes, so both kinds of errors look the same to your API
+clients.
+
+### When not to use Vluent
+
+- **Annotations already cover your rules.** For a DTO with `@NotBlank` and `@Size`, Vluent adds
+  nothing.
+- **You want one library to replace Bean Validation completely.** YAVI has many more built-in
+  constraints and supports a validation context; it is the more complete standalone choice.
+- **You are on Java 17 or older.** Vluent needs Java 21.
+- **You use Spring WebFlux or method validation** (`@Validated` on services). The starter covers
+  Spring MVC `@Valid` arguments only, so far.
+- **You need a stable API today.** Vluent is at version 0.0.x, and its API may still change before
+  1.0.
 
 ## Installation
 
@@ -80,10 +119,10 @@ static final Validator<LocalDate> LEGAL_AGE = birthDate ->
         : invalid("age.min", "must be at least 18 years old", 18);
 
 static final Validator<String> GERMAN_ZIP_CODE =
-    matches("\\d{5}").withCode("zip.de").withMessage("German zip code must have 5 digits");
+    check(zip -> zip.matches("\\d{5}"), "zip.de", "German zip code must have 5 digits", 5);
 ```
 
-`valid()` and `invalid(...)` are static imports from `ValidationResult`, `matches(...)` from
+`valid()` and `invalid(...)` are static imports from `ValidationResult`, `check(...)` from
 `Rules`. A code is optional: `invalid("too young")` works too.
 
 **2. Build a validator for your type.**
@@ -197,34 +236,74 @@ notBlank().withMessage("Please enter your name")
 IS_ADMIN.invert().withCode("role.admin").withMessage("must not be an admin")
 ```
 
-### Behaviour worth knowing
-
-- All rules of a validator run, in the order they were added; the result contains the errors of all of them.
-- A validator built with `Vluent.validator(...)` treats a `null` object as valid (the Bean
-  Validation convention), so optional nested objects need no special handling. A `null` property
-  is passed to its validator as is.
-- Exceptions thrown by rules are not caught: they indicate a bug, not an invalid value.
-- Built validators are immutable and thread-safe. Adding rules to the builder after `build()` does
-  not change them.
-
 ## Spring Boot
 
-**Option 1 — Spring validator.** Full error codes and arguments; the validator can be a Spring
-bean.
+Add the starter instead of `vluent`; it brings `vluent` with it. It is tested with Spring Boot 3.5
+and 4.1:
+
+```xml
+<dependency>
+  <groupId>io.github.drndivoje</groupId>
+  <artifactId>vluent-spring-boot-starter</artifactId>
+  <version>0.0.6</version>
+</dependency>
+```
+
+**Declare a validator bean. That's it.** Every `Validator<T>` bean runs for `@Valid` arguments of
+type `T`, next to `@NotBlank` and the other Bean Validation annotations. No `@InitBinder` needed.
+Because it is a bean, a validator can use other beans:
 
 ```java
-@InitBinder("user")
-void initBinder(WebDataBinder binder) {
-  binder.addValidators(new VluentSpringValidator<>(User.class, userValidator));
+@Configuration
+class ValidationConfig {
+
+  @Bean
+  Validator<User> userValidator(UserRepository users) {
+    return Vluent.validator(User.class)
+        .field("birthDate", User::birthDate, notNull().andThen(LEGAL_AGE))
+        .field("email", User::email, check(email -> !users.existsByEmail(email),
+            "email.taken", "is already registered"))
+        .build();
+  }
 }
 
 @PostMapping("/users")
 ResponseEntity<User> create(@RequestBody @Valid User user) { ... }
 ```
 
-**Option 2 — Bean Validation.** One annotation, works with any Bean Validation provider. Errors
-keep their path and message. The annotation needs a class, so expose the validator with
-`DelegatingValidator`:
+The validated type comes from the bean's declaration, `Validator<User>` here; a class
+`implements Validator<User>` annotated with `@Component` works too. If the type can't be
+determined, e.g. for a raw `Validator`, the application fails to start with a clear message.
+Several validators for the same type all run, in `@Order` order, and a validator also applies to
+subtypes.
+
+**Problem details (optional).** With `vluent.web.problem-details.enabled=true`, invalid `@Valid`
+arguments are answered with an RFC 9457 problem detail. It covers Vluent and Bean Validation
+errors alike, and messages are resolved through your `messages.properties` with the request's
+locale:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Validation failed",
+  "instance": "/users",
+  "errors": [
+    { "field": "birthDate", "code": "age.min",  "message": "must be at least 18 years old" },
+    { "field": "firstName", "code": "NotBlank", "message": "must not be blank" }
+  ]
+}
+```
+
+| Property                             | Default | Description                                               |
+|--------------------------------------|---------|-----------------------------------------------------------|
+| `vluent.web.enabled`                 | `true`  | Apply `Validator<T>` beans to `@Valid` arguments.          |
+| `vluent.web.problem-details.enabled` | `false` | Return validation errors as problem details (see above).  |
+
+**Bean Validation (`@ValidateBeanWith`).** For validation outside of controllers, e.g.
+`jakarta.validation.Validator#validate` or JPA, annotate the class. With the starter, the
+validator class can be a Spring bean or take beans in its constructor:
 
 ```java
 public class AddressValidator extends DelegatingValidator<Address> {
@@ -237,20 +316,40 @@ public class AddressValidator extends DelegatingValidator<Address> {
 public record Address(@NotBlank String street, String zipCode, @NotBlank String country) {}
 ```
 
-Either way, Vluent errors become Spring field errors next to `@NotBlank` and friends. With a
-small `@RestControllerAdvice` (see the example) the response looks like this:
+Errors keep their path and message; their codes and arguments are lost, because a Bean Validation
+constraint violation cannot carry them. Don't use both a `Validator<Address>` bean and
+`@ValidateBeanWith` on `Address`: in Spring MVC the rules would run twice (the starter logs a
+warning).
 
-```json
-{
-  "status": 400,
-  "errors": [
-    { "field": "birthDate", "code": "age.min",  "message": "must be at least 18 years old" },
-    { "field": "firstName", "code": "NotBlank", "message": "must not be blank" }
-  ]
+**What the starter covers.** Spring MVC (servlet) controllers with `@Valid` arguments, and
+`@ValidateBeanWith` wherever Bean Validation runs. Not covered yet: Spring WebFlux, and method
+validation (`@Validated` on services).
+
+**Without Spring Boot.** In a plain Spring MVC application, register the adapter yourself:
+
+```java
+@InitBinder("user")
+void initBinder(WebDataBinder binder) {
+  binder.addValidators(new VluentSpringValidator<>(User.class, USER));
 }
 ```
 
 See the [example application](example) for a runnable Spring Boot app.
+
+## Design notes
+
+- **All rules run.** A validator runs its rules in the order they were added and reports the
+  errors of all of them. Use `andThen` to stop at the first failing check of one value.
+- **`null` is valid by default.** A validator built with `Vluent.validator(...)` treats a `null`
+  object as valid, and so do all built-in rules except `notNull()` (the Bean Validation
+  convention). Optional nested objects need no special handling. A `null` property is passed to
+  its validator as is.
+- **Exceptions are not swallowed.** An exception thrown by a rule indicates a bug, not an invalid
+  value, so it propagates. It never becomes an error message sent to a client.
+- **Immutable and thread-safe.** Built validators and built-in rules can be shared freely. Adding
+  rules to a builder after `build()` doesn't change the validators already built.
+- **No reflection.** Values are read through method references. The core has no required
+  dependencies; Spring and Jakarta Validation are optional and only needed for the integrations.
 
 ## License
 

@@ -1,0 +1,22 @@
+{
+  "groups": [
+    {
+      "name": "vluent.web",
+      "description": "Vluent integration with Spring MVC."
+    }
+  ],
+  "properties": [
+    {
+      "name": "vluent.web.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether Vluent Validator beans are applied to @Valid arguments of Spring MVC controllers.",
+      "defaultValue": true
+    },
+    {
+      "name": "vluent.web.problem-details.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether validation errors of @Valid arguments are returned as RFC 9457 problem details with a list of field errors.",
+      "defaultValue": false
+    }
+  ]
+}
