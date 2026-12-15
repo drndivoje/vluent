@@ -18,7 +18,8 @@ for your type:
 ```java
 static final Validator<LoanApplication> LOAN_APPLICATION =
     Vluent.validator(LoanApplication.class)
-        .field("name", LoanApplication::name, NOT_BLANK)
+        .field("name", LoanApplication::name, notBlank())
+        .field("email", LoanApplication::email, notBlank().andThen(email()))
         .field("birthDate", LoanApplication::birthDate, LEGAL_AGE)
         .field("address", LoanApplication::address, ADDRESS)
         .when(IS_SELF_EMPLOYED.and(IS_EXISTING_CUSTOMER.negate()), rules -> rules
@@ -28,7 +29,8 @@ static final Validator<LoanApplication> LOAN_APPLICATION =
 ValidationResult result = LOAN_APPLICATION.validate(application);
 ```
 
-Every failed rule becomes a structured error with a path, a code and arguments:
+Common checks like `notBlank()` and `email()` are built in; business rules like `LEGAL_AGE` are
+your own one-liners. Every failed rule becomes a structured error with a path, a code and arguments:
 
 ```
 birthDate        age.min   must be at least 18 years old   [18]
@@ -68,7 +70,8 @@ Requires Java 21.
 
 ## Quick start
 
-**1. Write rules.**
+**1. Write your business rules.** Common checks are built in (see [Built-in rules](#built-in-rules));
+write the rules that are specific to your domain:
 
 ```java
 static final Validator<LocalDate> LEGAL_AGE = birthDate ->
@@ -76,18 +79,18 @@ static final Validator<LocalDate> LEGAL_AGE = birthDate ->
         ? valid()
         : invalid("age.min", "must be at least 18 years old", 18);
 
-static final Validator<String> NOT_BLANK = s ->
-    s != null && !s.isBlank() ? valid() : invalid("required", "must not be blank");
+static final Validator<String> GERMAN_ZIP_CODE =
+    matches("\\d{5}").withCode("zip.de").withMessage("German zip code must have 5 digits");
 ```
 
-`valid()` and `invalid(...)` are static imports from `ValidationResult`. A code is optional:
-`invalid("too young")` works too.
+`valid()` and `invalid(...)` are static imports from `ValidationResult`, `matches(...)` from
+`Rules`. A code is optional: `invalid("too young")` works too.
 
 **2. Build a validator for your type.**
 
 ```java
 static final Validator<Address> ADDRESS = Vluent.validator(Address.class)
-    .field("street", Address::street, NOT_BLANK)
+    .field("street", Address::street, notBlank())
     .when(address -> "DE".equals(address.country()), rules -> rules
         .field("zipCode", Address::zipCode, GERMAN_ZIP_CODE))
     .build();
@@ -109,6 +112,40 @@ if (!result.isValid()) {
 
 ## Guide
 
+### Built-in rules
+
+`import static io.github.drndivoje.vluent.api.Rules.*;`
+
+| Rule                                                       | For                                                 | Code                     | Args           |
+|------------------------------------------------------------|-----------------------------------------------------|--------------------------|----------------|
+| `notNull()`                                                | any value                                           | `NotNull`                |                |
+| `notBlank()`                                               | strings                                             | `NotBlank`               |                |
+| `notEmpty()`                                               | strings, collections, maps, arrays                  | `NotEmpty`               |                |
+| `length(min, max)`, `minLength(min)`, `maxLength(max)`     | strings                                             | `Size`                   | `[min, max]`   |
+| `matches(regex)`                                           | strings                                             | `Pattern`                | `[regex]`      |
+| `email()`                                                  | strings                                             | `Email`                  |                |
+| `oneOf(values...)`                                         | any value                                           | `OneOf`                  | `[values]`     |
+| `min(value)`, `max(value)`                                 | numbers, dates, any `Comparable`                    | `Min`, `Max`             | `[value]`      |
+| `between(min, max)`                                        | numbers, dates, any `Comparable`                    | `Range`                  | `[min, max]`   |
+| `positive()`, `positiveOrZero()`                           | numbers                                             | `Positive`, `PositiveOrZero` |            |
+| `negative()`, `negativeOrZero()`                           | numbers                                             | `Negative`, `NegativeOrZero` |            |
+| `past()`, `pastOrPresent()`, `future()`, `futureOrPresent()` | `LocalDate`, `LocalDateTime`, `Instant`, `ZonedDateTime`, `OffsetDateTime`, `YearMonth`, `Year` | `Past`, `PastOrPresent`, `Future`, `FutureOrPresent` | |
+| `check(predicate, code, message, args...)`                 | any value: your own one-line rule                   | yours                    | yours          |
+
+- **`null` is valid** for every rule except `notNull()`, as in Bean Validation. Make a value
+  required with `notNull().andThen(...)` or `notBlank()`.
+- **Codes are the Bean Validation constraint names**, so a Vluent `notBlank()` error and a
+  `@NotBlank` error resolve the same `messages.properties` key (`NotBlank=...`).
+- `min(18)` validates `Integer` values; use `min(18L)` for `Long`.
+- The date rules read the system clock when they run; pass a `Clock` (`past(clock)`) for tests.
+- `email()` is a simple, regex-free format check. It cannot tell whether the address exists.
+- Not included on purpose: credit cards, URLs, IBANs and other domain formats. Write them with
+  `check(...)`:
+
+```java
+Validator<String> NO_SPACES = check(s -> !s.contains(" "), "no.spaces", "must not contain spaces");
+```
+
 ### Fields, nested objects and collections
 
 ```java
@@ -118,7 +155,7 @@ Vluent.validator(User.class)
     // a nested object: errors of ADDRESS appear as "address.zipCode"
     .field("address", User::address, ADDRESS)
     // list elements: errors appear as "emails[1]" (for a Set, under "roles")
-    .each("emails", User::emails, EMAIL)
+    .each("emails", User::emails, email())
     .build();
 ```
 
@@ -133,7 +170,7 @@ Predicate<User> isSelfEmployed = User::selfEmployed;
 Vluent.validator(User.class)
     .when(isSelfEmployed.and(User::isNewCustomer), rules -> rules
         .field("income", User::income, MIN_INCOME)
-        .field("taxId", User::taxId, NOT_BLANK))
+        .field("taxId", User::taxId, notBlank()))
     .build();
 ```
 
@@ -152,16 +189,17 @@ Vluent.validator(Booking.class)
 ### Combining and customising rules
 
 ```java
-NOT_BLANK.and(MAX_100)                  // run both, report all errors
-NOT_BLANK.andThen(EMAIL_FORMAT)         // check the format only if the value is not blank
-EMAIL_FORMAT.withCode("email.invalid")  // replace the error code
-NOT_BLANK.withMessage("Please enter your name")
+notBlank().and(maxLength(100))       // run both, report all errors
+notBlank().andThen(email())          // check the format only if the value is not blank
+notNull().andThen(past())            // a required date in the past
+min(18).withCode("age.min")          // replace the error code
+notBlank().withMessage("Please enter your name")
 IS_ADMIN.invert().withCode("role.admin").withMessage("must not be an admin")
 ```
 
 ### Behaviour worth knowing
 
-- All rules run, in the order they were added; the result contains the errors of all of them.
+- All rules of a validator run, in the order they were added; the result contains the errors of all of them.
 - A validator built with `Vluent.validator(...)` treats a `null` object as valid (the Bean
   Validation convention), so optional nested objects need no special handling. A `null` property
   is passed to its validator as is.

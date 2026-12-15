@@ -1,5 +1,6 @@
 package rocks.drnd.vluent_example.validation;
 
+import static io.github.drndivoje.vluent.api.Rules.notNull;
 import static io.github.drndivoje.vluent.api.ValidationResult.invalid;
 import static io.github.drndivoje.vluent.api.ValidationResult.valid;
 
@@ -11,9 +12,6 @@ import rocks.drnd.vluent_example.dto.User;
 
 public class UserValidator extends DelegatingValidator<User> {
 
-  static final Validator<LocalDate> REQUIRED =
-      birthDate -> birthDate != null ? valid() : invalid("required", "must not be null");
-
   static final Validator<LocalDate> LEGAL_AGE =
       birthDate ->
           !birthDate.isAfter(LocalDate.now().minusYears(18))
@@ -22,7 +20,7 @@ public class UserValidator extends DelegatingValidator<User> {
 
   static final Validator<User> RULES =
       Vluent.validator(User.class)
-          .field("birthDate", User::birthDate, REQUIRED.andThen(LEGAL_AGE))
+          .field("birthDate", User::birthDate, notNull().andThen(LEGAL_AGE))
           .build();
 
   public UserValidator() {

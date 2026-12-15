@@ -45,11 +45,15 @@ public interface Validator<T> {
    * Validator<String> PASSWORD = MIN_LENGTH_8.and(HAS_DIGIT).and(HAS_UPPER_CASE);
    * }</pre>
    *
+   * <p>{@code other} may validate a more specific type than this validator. The combined validator
+   * then validates that type, e.g. {@code notNull().and(past())} is a {@code Validator<LocalDate>}.
+   *
    * @param other the validator to run after this one
+   * @param <U> the type validated by the combined validator
    * @return a validator that collects the errors of both validators
    * @throws NullPointerException if {@code other} is {@code null}
    */
-  default Validator<T> and(Validator<? super T> other) {
+  default <U extends T> Validator<U> and(Validator<? super U> other) {
     Objects.requireNonNull(other, "other must not be null");
     return value ->
         Validators.merge(List.of(Validators.run(this, value), Validators.run(other, value)));
@@ -64,11 +68,16 @@ public interface Validator<T> {
    * Validator<String> EMAIL = NOT_BLANK.andThen(EMAIL_FORMAT);
    * }</pre>
    *
+   * <p>{@code other} may validate a more specific type than this validator. The combined validator
+   * then validates that type, e.g. {@code notNull().andThen(email())} is a {@code
+   * Validator<CharSequence>}.
+   *
    * @param other the validator to run if this one passes
+   * @param <U> the type validated by the combined validator
    * @return a validator that stops at the first failing validator
    * @throws NullPointerException if {@code other} is {@code null}
    */
-  default Validator<T> andThen(Validator<? super T> other) {
+  default <U extends T> Validator<U> andThen(Validator<? super U> other) {
     Objects.requireNonNull(other, "other must not be null");
     return value -> {
       ValidationResult result = Validators.run(this, value);
@@ -85,10 +94,12 @@ public interface Validator<T> {
    * }</pre>
    *
    * @param code the error code, e.g. {@code age.min}
+   * @param <U> the type validated by the returned validator; inferred from the context, e.g. {@code
+   *     Validator<String> NAME = notBlank().withMessage("...")}
    * @return a validator that reports its errors with the given code
    * @throws NullPointerException if {@code code} is {@code null}
    */
-  default Validator<T> withCode(String code) {
+  default <U extends T> Validator<U> withCode(String code) {
     Objects.requireNonNull(code, "code must not be null");
     return value ->
         Validators.mapErrors(
@@ -105,10 +116,12 @@ public interface Validator<T> {
    * }</pre>
    *
    * @param message the default error message
+   * @param <U> the type validated by the returned validator; inferred from the context, e.g. {@code
+   *     Validator<String> NAME = notBlank().withMessage("...")}
    * @return a validator that reports its errors with the given message
    * @throws NullPointerException if {@code message} is {@code null}
    */
-  default Validator<T> withMessage(String message) {
+  default <U extends T> Validator<U> withMessage(String message) {
     Objects.requireNonNull(message, "message must not be null");
     return value ->
         Validators.mapErrors(
@@ -129,9 +142,11 @@ public interface Validator<T> {
    * Validator<String> NOT_ADMIN = IS_ADMIN.invert().withCode("role.admin").withMessage("must not be admin");
    * }</pre>
    *
+   * @param <U> the type validated by the returned validator; inferred from the context, e.g. {@code
+   *     Validator<String> NAME = notBlank().withMessage("...")}
    * @return the inverted validator
    */
-  default Validator<T> invert() {
+  default <U extends T> Validator<U> invert() {
     return value ->
         Validators.run(this, value).isValid()
             ? ValidationResult.invalid("Inverted validation failed")

@@ -1,7 +1,7 @@
 package rocks.drnd.vluent_example.validation;
 
-import static io.github.drndivoje.vluent.api.ValidationResult.invalid;
-import static io.github.drndivoje.vluent.api.ValidationResult.valid;
+import static io.github.drndivoje.vluent.api.Rules.matches;
+import static io.github.drndivoje.vluent.api.Rules.notBlank;
 
 import io.github.drndivoje.vluent.api.DelegatingValidator;
 import io.github.drndivoje.vluent.api.Validator;
@@ -11,16 +11,10 @@ import rocks.drnd.vluent_example.dto.Address;
 public class AddressValidator extends DelegatingValidator<Address> {
 
   static final Validator<String> ZIP_CODE_PRESENT =
-      zipCode ->
-          zipCode != null && !zipCode.isBlank()
-              ? valid()
-              : invalid("required", "zip code is required");
+      notBlank().withMessage("zip code is required");
 
   static final Validator<String> GERMAN_ZIP_CODE =
-      zipCode ->
-          zipCode == null || zipCode.matches("\\d{5}")
-              ? valid()
-              : invalid("zip.de", "German zip code must have 5 digits", 5);
+      matches("\\d{5}").withCode("zip.de").withMessage("German zip code must have 5 digits");
 
   static final Validator<Address> RULES =
       Vluent.validator(Address.class)
