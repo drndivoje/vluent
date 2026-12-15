@@ -78,14 +78,17 @@ public class HibernateValidatorTest {
                 ? ValidationResult.invalid("tag", "must not be blank")
                 : ValidationResult.valid();
 
+    private static final io.github.drndivoje.vluent.api.Validator<Order> RULES =
+        Vluent.validator(Order.class)
+            .field("note", Order::note, note -> ValidationResult.invalid("note", note))
+            .each("items", Order::items, SKU)
+            .each("tags", Order::tags, TAG)
+            .rule(o -> ValidationResult.invalid("order", "invalid order"))
+            .build();
+
     @Override
     public ValidationResult validate(Order order) {
-      return Vluent.createValidation()
-          .on("note", order.note(), note -> ValidationResult.invalid("note", note))
-          .onEach("items", order.items(), SKU)
-          .onEach("tags", order.tags(), TAG)
-          .on(order, o -> ValidationResult.invalid("order", "invalid order"))
-          .validate();
+      return RULES.validate(order);
     }
   }
 

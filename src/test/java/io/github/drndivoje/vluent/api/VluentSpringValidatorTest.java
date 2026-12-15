@@ -22,14 +22,13 @@ public class VluentSpringValidatorTest {
               : ValidationResult.invalid("age.min", "must be at least 18 years old", 18);
 
   private static final Validator<Person> PERSON =
-      person ->
-          Vluent.createValidation()
-              .on("birthDate", person.birthDate(), LEGAL_AGE)
-              .on(
-                  "address",
-                  person.address(),
-                  address -> ValidationResult.invalid("zip.de", "must have 5 digits").at("zipCode"))
-              .validate();
+      Vluent.validator(Person.class)
+          .field("birthDate", Person::birthDate, LEGAL_AGE)
+          .field(
+              "address",
+              Person::address,
+              address -> ValidationResult.invalid("zip.de", "must have 5 digits").at("zipCode"))
+          .build();
 
   private static Person person(LocalDate birthDate) {
     return new Person("Bob", birthDate, new Address("123"));

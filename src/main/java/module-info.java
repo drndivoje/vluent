@@ -8,10 +8,6 @@
  * io.github.drndivoje.vluent.api.ValidateBeanWith} is used. Spring is an optional dependency as
  * well. It is only needed when {@link io.github.drndivoje.vluent.api.VluentSpringValidator} is
  * used.
- *
- * <p>{@link io.github.drndivoje.vluent.api.Vluent#scan(Object)} reads annotated fields
- * reflectively, so modules that use it must open the packages of the validated classes to this
- * module, e.g. {@code opens com.example.model to io.github.drndivoje.vluent;}.
  */
 module io.github.drndivoje.vluent {
   requires static jakarta.validation;
