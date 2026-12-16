@@ -68,12 +68,10 @@ public class RulesTest {
   // --- null policy and codes ---
 
   @DataProvider
-  public Object[][] allRulesExceptNotNull() {
+  public Object[][] rulesThatAcceptNull() {
     return new Object[][] {
       {check(v -> false, "c", "m")},
       {oneOf("a")},
-      {notBlank()},
-      {notEmpty()},
       {length(1, 2)},
       {minLength(1)},
       {maxLength(1)},
@@ -93,7 +91,7 @@ public class RulesTest {
     };
   }
 
-  @Test(dataProvider = "allRulesExceptNotNull")
+  @Test(dataProvider = "rulesThatAcceptNull")
   public void shouldTreatNullAsValid(Validator<?> rule) {
     assertValid(rule, null);
   }
@@ -103,6 +101,12 @@ public class RulesTest {
     assertThat(assertInvalid(notNull(), null))
         .isEqualTo(new ValidationError("", "NotNull", "must not be null", null));
     assertValid(notNull(), "x");
+  }
+
+  @Test
+  public void notBlankAndNotEmptyShouldRejectNull() {
+    assertThat(assertInvalid(notBlank(), null).code()).isEqualTo("NotBlank");
+    assertThat(assertInvalid(notEmpty(), null).code()).isEqualTo("NotEmpty");
   }
 
   @Test

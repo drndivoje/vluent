@@ -39,9 +39,9 @@ import java.util.regex.Pattern;
  *     .build();
  * }</pre>
  *
- * <p><b>{@code null} values:</b> every rule except {@link #notNull()} treats {@code null} as valid,
- * like Bean Validation. Combine a rule with {@code notNull()} or {@link #notBlank()} to make a
- * value required: {@code notNull().andThen(past())}.
+ * <p><b>{@code null} values:</b> {@link #notNull()}, {@link #notBlank()} and {@link #notEmpty()}
+ * reject {@code null}; every other rule treats it as valid, like Bean Validation. Combine a rule
+ * with one of the three to make a value required: {@code notNull().andThen(past())}.
  *
  * <p><b>Error codes:</b> the codes are the names of the matching Bean Validation constraints, e.g.
  * {@code NotBlank}, {@code Size} or {@code Min}. The errors of a Vluent rule and of the matching
@@ -135,26 +135,28 @@ public final class Rules {
   // --- strings ---
 
   /**
-   * The value must contain at least one non-whitespace character. Code {@code NotBlank}, no
-   * arguments.
+   * The value must not be {@code null} and must contain at least one non-whitespace character. Code
+   * {@code NotBlank}, no arguments.
    *
    * @param <S> the type of the value
    * @return the rule
    */
   public static <S extends CharSequence> Validator<S> notBlank() {
-    return check(Rules::hasText, "NotBlank", "must not be blank");
+    return value ->
+        value != null && hasText(value) ? valid() : invalid("NotBlank", "must not be blank");
   }
 
   /**
-   * The value must not be empty. Supported types: {@link CharSequence}, {@link Collection}, {@link
-   * Map} and arrays. Code {@code NotEmpty}, no arguments.
+   * The value must not be {@code null} or empty. Supported types: {@link CharSequence}, {@link
+   * Collection}, {@link Map} and arrays. Code {@code NotEmpty}, no arguments.
    *
    * @param <T> the type of the value
    * @return the rule
    * @throws IllegalArgumentException when validating a value of another type
    */
   public static <T> Validator<T> notEmpty() {
-    return check(value -> !isEmpty(value), "NotEmpty", "must not be empty");
+    return value ->
+        value != null && !isEmpty(value) ? valid() : invalid("NotEmpty", "must not be empty");
   }
 
   /**

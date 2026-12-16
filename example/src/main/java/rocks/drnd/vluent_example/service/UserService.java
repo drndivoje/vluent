@@ -1,35 +1,47 @@
 package rocks.drnd.vluent_example.service;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
-import rocks.drnd.vluent_example.dto.User;
+import org.springframework.transaction.annotation.Transactional;
+import rocks.drnd.vluent_example.dto.CreateUserRequest;
+import rocks.drnd.vluent_example.dto.UserResponse;
+import rocks.drnd.vluent_example.persistence.UserEntity;
+import rocks.drnd.vluent_example.persistence.UserRepository;
 
 @Service
+@Transactional
 public class UserService {
 
-  private final Map<String, User> users = new ConcurrentHashMap<>();
+  private final UserRepository users;
 
-  public User createUser(User user) {
-    String id = String.join("", UUID.randomUUID().toString().split("-"));
-    User newUser = new User(id, user.firstName(), user.lastName(), user.birthDate());
-    users.put(id, newUser);
-    return newUser;
+  public UserService(UserRepository users) {
+    this.users = users;
   }
 
-  public Optional<User> findById(String id) {
-    return Optional.ofNullable(users.get(id));
+  public UserResponse createUser(CreateUserRequest request) {
+    UserEntity user =
+        new UserEntity(
+            request.firstName(),
+            request.lastName(),
+            request.birthDate(),
+            // the unique constraint is case-sensitive
+            request.email().toLowerCase(Locale.ROOT));
+    return toResponse(users.save(user));
   }
 
-  public boolean existsByName(String firstName, String lastName) {
-    return users.values().stream()
-        .anyMatch(u -> u.firstName().equals(firstName) && u.lastName().equals(lastName));
+  @Transactional(readOnly = true)
+  public List<UserResponse> getUsers() {
+    return users.findAll().stream().map(UserService::toResponse).toList();
   }
 
-  public List<User> getUsers() {
-    return users.values().stream().toList();
+  private static UserResponse toResponse(UserEntity user) {
+    return new UserResponse(
+        user.getId(),
+        user.getFirstName(),
+        user.getLastName(),
+        user.getBirthDate(),
+        user.getEmail(),
+        user.getAddress() == null ? null : user.getAddress().toAddress());
   }
 }
