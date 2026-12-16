@@ -51,45 +51,12 @@ address.zipCode  zip.de    German zip code must have 5 digits   [5]
   Boot, declare a `Validator<User>` bean and `@Valid User` runs both, into one set of errors.
 - **No reflection, no required dependencies.** Values are read through method references.
 
-### Vluent and the alternatives
-
-|                              | Vluent                                         | Bean Validation (Hibernate Validator)                | YAVI                                                  | Spring `Validator`                          |
-|------------------------------|------------------------------------------------|------------------------------------------------------|-------------------------------------------------------|---------------------------------------------|
-| Style                        | fluent, typed (method references)              | annotations                                          | fluent, typed (method references)                     | imperative (`errors.rejectValue(...)`)      |
-| Conditional rules            | `when(predicate, rules -> ...)`                | groups, group sequence providers or a custom class-level constraint | `constraintOnCondition`, also with an external context | your own `if`                             |
-| Cross-field rules            | `rule(...)` + `at("field")`                    | custom class-level constraint                        | `constraintOnTarget`                                  | your own code                               |
-| Error code + arguments       | ✔ code and positional arguments                | message template; Spring derives codes and arguments | ✔ message key and arguments                           | ✔ codes and arguments                       |
-| Nested and list paths        | ✔ `address.zipCode`, `emails[1]`               | ✔ with `@Valid` cascading                            | ✔ `nest`, `forEach`                                   | manual (`pushNestedPath`)                   |
-| Reflection                   | none                                           | yes                                                  | none                                                  | for field access (`BeanWrapper`)            |
-| Required dependencies        | none                                           | the API and a provider                               | none                                                  | Spring Framework                            |
-| Spring MVC `@Valid`          | ✔ starter: validator beans apply automatically | ✔ built into Spring Boot                             | adapters (`violations.apply(result::rejectValue)`), wired by hand | ✔ registered per controller (`@InitBinder`) |
-| Same errors as `@NotBlank`¹  | ✔ same `BindingResult`, same codes             | —                                                    | not documented                                        | ✔ same `BindingResult`                      |
-| Built-in rules               | ~20 common ones (see [Built-in rules](#built-in-rules)) | the standard constraints plus Hibernate's extras | an extensive set (strings, numbers, dates, collections, `uuid`, `url`, `luhn`, ...) | none (`ValidationUtils.rejectIfEmpty`)      |
-| Minimum Java                 | 21                                             | 17 (Hibernate Validator 9)                           | 21 (0.18), 8 (0.17)                                   | 17 (Spring Framework 6)                     |
-
-¹ Whether the library's errors end up in the same Spring `BindingResult` as the Bean Validation
-annotations of the same object, so that one response lists both.
-
-Checked in December 2026 against Hibernate Validator 9.1, YAVI 0.18.3 and Spring Framework 7.1.
-[Open an issue](https://github.com/drndivoje/vluent/issues) if something is out of date.
 
 **Use it together with Bean Validation.** Vluent doesn't replace `@NotBlank`, `@Size` or
 `@Email`; keep them where they fit. Vluent is for the rules annotations can't express well:
 conditions, cross-field rules, and rules that need a repository or a service. Its built-in rules
 use the Bean Validation names as error codes, so both kinds of errors look the same to your API
 clients.
-
-### When not to use Vluent
-
-- **Annotations already cover your rules.** For a DTO with `@NotBlank` and `@Size`, Vluent adds
-  nothing.
-- **You want one library to replace Bean Validation completely.** YAVI has many more built-in
-  constraints and supports a validation context; it is the more complete standalone choice.
-- **You are on Java 17 or older.** Vluent needs Java 21.
-- **You use Spring WebFlux or method validation** (`@Validated` on services). The starter covers
-  Spring MVC `@Valid` arguments only, so far.
-- **You need a stable API today.** Vluent is at version 0.0.x, and its API may still change before
-  1.0.
 
 ## Installation
 
