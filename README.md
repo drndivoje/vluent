@@ -138,8 +138,8 @@ if (!result.isValid()) {
 | `past()`, `pastOrPresent()`, `future()`, `futureOrPresent()` | `LocalDate`, `LocalDateTime`, `Instant`, `ZonedDateTime`, `OffsetDateTime`, `YearMonth`, `Year` | `Past`, `PastOrPresent`, `Future`, `FutureOrPresent` | |
 | `check(predicate, code, message, args...)`                 | any value: your own one-line rule                   | yours                    | yours          |
 
-- **`null` is valid** for every rule except `notNull()`, as in Bean Validation. Make a value
-  required with `notNull().andThen(...)` or `notBlank()`.
+- **`null` is valid** for every rule except `notNull()`, `notBlank()` and `notEmpty()`, as in Bean
+  Validation. Make any other value required with `notNull().andThen(...)`.
 - **Codes are the Bean Validation constraint names**, so a Vluent `notBlank()` error and a
   `@NotBlank` error resolve the same `messages.properties` key (`NotBlank=...`).
 - `min(18)` validates `Integer` values; use `min(18L)` for `Long`.
@@ -269,8 +269,9 @@ locale:
 | `vluent.web.problem-details.enabled` | `false` | Return validation errors as problem details (see above).  |
 
 **Bean Validation (`@ValidateBeanWith`).** For validation outside of controllers, e.g.
-`jakarta.validation.Validator#validate` or JPA, annotate the class. With the starter, the
-validator class can be a Spring bean or take beans in its constructor:
+`jakarta.validation.Validator#validate` or [JPA](#validating-entities-jpa), annotate the class. With
+the starter, the validator class can be a Spring bean or take beans in its constructor, wherever
+Spring's own `jakarta.validation.Validator` is used (not in JPA):
 
 ```java
 public class AddressValidator extends DelegatingValidator<Address> {
@@ -288,6 +289,13 @@ constraint violation cannot carry them. Don't use both a `Validator<Address>` be
 `@ValidateBeanWith` on `Address`: in Spring MVC the rules would run twice (the starter logs a
 warning).
 
+<a id="validating-entities-jpa"></a>
+**Validating entities (JPA).** `@ValidateBeanWith` on an `@Entity` runs on every insert and update,
+with no configuration. Hibernate creates the validator itself, not through Spring, so the class needs
+a no-argument constructor and cannot take beans; otherwise every save fails. Keep these rules pure:
+they run while Hibernate flushes, so don't query a repository in them. The
+[example application](example) shows this, including the error handling.
+
 **What the starter covers.** Spring MVC (servlet) controllers with `@Valid` arguments, and
 `@ValidateBeanWith` wherever Bean Validation runs. Not covered yet: Spring WebFlux, and method
 validation (`@Validated` on services).
@@ -301,16 +309,17 @@ void initBinder(WebDataBinder binder) {
 }
 ```
 
-See the [example application](example) for a runnable Spring Boot app.
+See the [example application](example) for a runnable Spring Boot app that uses the starter with
+Spring Data JPA and an in-memory database.
 
 ## Design notes
 
 - **All rules run.** A validator runs its rules in the order they were added and reports the
   errors of all of them. Use `andThen` to stop at the first failing check of one value.
 - **`null` is valid by default.** A validator built with `Vluent.validator(...)` treats a `null`
-  object as valid, and so do all built-in rules except `notNull()` (the Bean Validation
-  convention). Optional nested objects need no special handling. A `null` property is passed to
-  its validator as is.
+  object as valid, and so do all built-in rules except `notNull()`, `notBlank()` and `notEmpty()`
+  (the Bean Validation convention). Optional nested objects need no special handling. A `null`
+  property is passed to its validator as is.
 - **Exceptions are not swallowed.** An exception thrown by a rule indicates a bug, not an invalid
   value, so it propagates. It never becomes an error message sent to a client.
 - **Immutable and thread-safe.** Built validators and built-in rules can be shared freely. Adding
